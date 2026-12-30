@@ -163,6 +163,17 @@ describe('Edit', () => {
     document.removeEventListener('rendiv:edit-info', told);
   });
 
+  it('gives a shot its default props under those of the clip, also to compute its length', () => {
+    const own: EditShots = { Grow: { ...shots.Grow, defaultProps: { days: 2, label: 'day' } } };
+    const at = (clip: Partial<EditClip>, frame: number) => texts(render(
+      <TimelineContext.Provider value={{ frame, playing: false, playingRef: { current: false } }}>
+        <Edit data={one({ shot: 'Grow', ...clip })} shots={own} />
+      </TimelineContext.Provider>,
+    ).container);
+    expect(at({}, 40)).toEqual(['day 19']);
+    expect(at({ props: { days: 3 } }, 40)).toEqual(['day 29']);
+  });
+
   it('follows the live edit of the Studio and tells it what is on screen', () => {
     const data = one({ shot: 'Count' });
     const { container, unmount } = render(ui(data, 10));

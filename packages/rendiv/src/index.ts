@@ -16,6 +16,7 @@ export { CanvasElement, type CanvasElementProps } from './components/canvas-elem
 // Edit
 export { Edit, type EditProps } from './components/Edit';
 export { editDuration } from './edit-store';
+export { shotsFrom } from './shots-from';
 export type { EditClip, EditData, EditInfo, EditShot, EditShots, EditTrackName } from './types/edit';
 
 // Media Components

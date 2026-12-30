@@ -118,7 +118,8 @@ const sameShots = (a: EditShots, b: EditShots): boolean => {
   if (a === b) return true;
   const names = Object.keys(a);
   return names.length === Object.keys(b).length && names.every((name) =>
-    a[name].component === b[name]?.component && a[name].durationInFrames === b[name].durationInFrames);
+    a[name].component === b[name]?.component && a[name].durationInFrames === b[name].durationInFrames &&
+    JSON.stringify(a[name].defaultProps) === JSON.stringify(b[name].defaultProps));
 };
 
 interface ClipProps {
@@ -156,8 +157,9 @@ function Clip({ clip, track, shots }: ClipProps): React.ReactElement {
 }
 
 function ShotClip({ clip, shot }: { clip: EditClip; shot: EditShot }): React.ReactElement {
-  const { in: skip = 0, speed = 1, props = {} } = clip;
-  const { component: Shot, durationInFrames } = shot;
+  const { in: skip = 0, speed = 1 } = clip;
+  const { component: Shot, durationInFrames, defaultProps } = shot;
+  const props = { ...defaultProps, ...clip.props };
   const length = typeof durationInFrames === 'function' ? durationInFrames(props) : durationInFrames;
 
   return (

@@ -50,6 +50,8 @@ export interface EditShot {
   /** The shot's own length, or a function that computes it from the clip's props. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   durationInFrames: number | ((props: any) => number);
+  /** What the shot gets when the clip says nothing else. The Studio makes a control for each. */
+  defaultProps?: Record<string, unknown>;
 }
 
 export type EditShots = Record<string, EditShot>;
