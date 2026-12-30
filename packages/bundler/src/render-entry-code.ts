@@ -68,7 +68,7 @@ let inputProps = {};
 let rootInstance = null;
 let resolveFrameReady = null;
 let rejectFrame = null;
-// What broke the picture. Without this the frames would silently turn black.
+// What broke the picture. React has thrown everything away then, and all further frames would be black.
 let renderError = null;
 
 window.__RENDIV_SET_FRAME__ = (frame) => {
@@ -184,7 +184,6 @@ rootInstance = createRoot(container, {
 });
 
 function rerender() {
-  renderError = null;
   flushSync(() => {
     rootInstance.render(React.createElement(App));
   });
