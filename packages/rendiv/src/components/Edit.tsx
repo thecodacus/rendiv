@@ -40,10 +40,12 @@ export function Edit({ data, shots = NO_SHOTS }: EditProps): React.ReactElement 
   const frame = useFrame();
   const composition = useContext(CompositionContext);
   const isRendering = useContext(RendivEnvironmentContext).environment === 'rendering';
+  const isNested = useContext(SequenceContext).id !== null;
 
-  // Tell the Studio which edit is on screen. A layout effect, so the right room shows before the first paint.
+  // Tell the Studio which edit is on screen, unless it is only a part of the composition.
+  // A layout effect, so the right room shows before the first paint.
   useLayoutEffect(() => {
-    if (isRendering) return;
+    if (isRendering || isNested) return;
     const w = window as unknown as Record<string, unknown>;
     const info: EditInfo = { sections, shots };
     w.__RENDIV_EDIT_INFO__ = info;
@@ -53,7 +55,7 @@ export function Edit({ data, shots = NO_SHOTS }: EditProps): React.ReactElement 
       delete w.__RENDIV_EDIT_INFO__;
       document.dispatchEvent(new CustomEvent('rendiv:edit-info'));
     };
-  }, [sections, shots, isRendering]);
+  }, [sections, shots, isRendering, isNested]);
 
   // Files are mounted a second early in the player, so a cut does not wait for them to load.
   const premountFile = isRendering ? 0 : composition?.fps ?? 30;

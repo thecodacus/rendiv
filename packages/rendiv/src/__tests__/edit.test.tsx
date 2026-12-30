@@ -8,6 +8,7 @@ import { TimelineContext } from '../context/TimelineContext';
 import { CompositionContext, type CompositionConfig } from '../context/CompositionContext';
 import { CompositionManagerContext } from '../context/CompositionManagerContext';
 import { RendivEnvironmentContext } from '../context/RendivEnvironmentContext';
+import { Sequence } from '../components/Sequence';
 import { Composition } from '../components/Composition';
 import type { EditClip, EditData, EditShots } from '../types/edit';
 
@@ -147,6 +148,16 @@ describe('Edit', () => {
     expect(w.__RENDIV_EDIT_INFO__).toEqual({ sections: [live], shots });
 
     unmount();
+    expect(w.__RENDIV_EDIT_INFO__).toBeUndefined();
+  });
+
+  it('stays quiet when it is only a part of a composition', () => {
+    const inner = one({ shot: 'Count' });
+    render(
+      <TimelineContext.Provider value={{ frame: 0, playing: false, playingRef: { current: false } }}>
+        <Sequence><Edit data={inner} shots={shots} /></Sequence>
+      </TimelineContext.Provider>,
+    );
     expect(w.__RENDIV_EDIT_INFO__).toBeUndefined();
   });
 });
