@@ -95,6 +95,20 @@ describe('Edit', () => {
     expect(style.opacity).toBe('0.4');
   });
 
+  it('applies the timeline changes made in the shot\'s own composition', () => {
+    const Titled: React.FC = () => <Sequence name="Title" from={5}><Counter /></Sequence>;
+    w.__RENDIV_TIMELINE_OVERRIDES__ = new Map([['Titled/Title[5]', { from: 15, durationInFrames: 10 }]]);
+    const { container } = render(
+      <CompositionContext.Provider value={config}>
+        <TimelineContext.Provider value={{ frame: 116, playing: false, playingRef: { current: false } }}>
+          <Edit data={one({ shot: 'Titled', at: 100, in: 2 })} shots={{ Titled: { component: Titled, durationInFrames: 90 } }} />
+        </TimelineContext.Provider>
+      </CompositionContext.Provider>,
+    );
+    delete w.__RENDIV_TIMELINE_OVERRIDES__;
+    expect(texts(container)).toEqual(['shot 3']);
+  });
+
   it('plays sections one after the other', () => {
     const data = [one({ shot: 'Count', len: 40 }), edit({ V1: [{ id: 'c01', shot: 'Count', at: 5, len: 10, props: { label: 'two' } }] }, 'Setup')];
     expect(editDuration(data)).toBe(55);

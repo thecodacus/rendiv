@@ -16,6 +16,7 @@ import { useFrame } from '../hooks/use-frame';
 import { staticFile } from '../static-file';
 import type { EditClip, EditData, EditInfo, EditShot, EditShots, EditTrackName } from '../types/edit';
 import { Audio } from './Audio';
+import { CanvasElement } from './canvas-element';
 import { Fill } from './Fill';
 import { Img } from './Img';
 import { OffthreadVideo } from './offthread-video';
@@ -138,7 +139,10 @@ function ShotClip({ clip, shot }: { clip: EditClip; shot: EditShot }): React.Rea
   return (
     <Sequence name={clip.shot} from={-skip} durationInFrames={skip + Math.ceil(clip.len * speed)} layout="none">
       <HoldLastFrame length={length}>
-        <Shot {...props} />
+        {/* What was adjusted in the shot's own composition applies here too. */}
+        <CanvasElement id={clip.shot!}>
+          <Shot {...props} />
+        </CanvasElement>
       </HoldLastFrame>
     </Sequence>
   );
