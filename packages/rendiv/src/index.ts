@@ -14,11 +14,11 @@ export { Freeze, type FreezeProps } from './components/Freeze';
 export { CanvasElement, type CanvasElementProps } from './components/canvas-element';
 
 // Edit
-export { Edit, type EditProps } from './components/Edit';
+export { Edit, TRANSITION_FRAMES, type EditProps } from './components/Edit';
 export { editDuration } from './edit-store';
 export { loadWords, placeWords, type EditWord, type PlacedWord } from './edit-words';
 export { shotsFrom } from './shots-from';
-export type { EditClip, EditData, EditInfo, EditShot, EditShots, EditTrackName, EditTransition } from './types/edit';
+export type { EditClip, EditData, EditInfo, EditShot, EditShots, EditTrackName } from './types/edit';
 
 // Media Components
 export { Img, type ImgProps } from './components/Img';

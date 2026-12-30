@@ -36,7 +36,7 @@ export interface EditProps {
 
 const TRACKS: EditTrackName[] = ['V2', 'V1', 'VO', 'FX', 'MU'];
 /** Every transition takes this long. */
-const TRANSITION_FRAMES = 12;
+export const TRANSITION_FRAMES = 12;
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 const NO_SHOTS: EditShots = {};
 const mediaStyle: CSSProperties = { width: '100%', height: '100%', objectFit: 'contain' };
@@ -162,6 +162,7 @@ function pictureStyle(clip: EditClip, frame: number): CSSProperties | undefined 
     case 'slide': return { opacity, transform: `translateX(${(1 - done) * 100}%)` };
     case 'wipe': return { opacity, clipPath: `inset(0 ${(1 - done) * 100}% 0 0)` };
     case 'clock-wipe': return { opacity, clipPath: clockHand(done) };
+    default: return { opacity };
   }
 }
 

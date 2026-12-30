@@ -3,8 +3,6 @@ import type { ComponentType } from 'react';
 /** V2 lies over V1. VO, FX and MU hold voice, sound effects and music. */
 export type EditTrackName = 'V2' | 'V1' | 'VO' | 'FX' | 'MU';
 
-export type EditTransition = 'fade' | 'slide' | 'wipe' | 'clock-wipe';
-
 /** One clip on a track: a shot (React component) or a file from the public folder. */
 export interface EditClip {
   /** Stable id, unique in the section. */
@@ -36,8 +34,11 @@ export interface EditClip {
   opacity?: number;
   /** Volume in percent. Default: 100. Above 100 is only heard in a render. */
   volume?: number;
-  /** How a picture comes in over the one before it. Left out for a plain cut. */
-  enter?: EditTransition;
+  /**
+   * How a picture comes in over the one before it: "fade", "slide", "wipe" or "clock-wipe". Left out for a plain cut.
+   * A string, because that is what TypeScript sees in an imported JSON file.
+   */
+  enter?: string;
   /** Frames a sound takes to become loud. */
   fadeIn?: number;
   /** Frames a picture takes to disappear, or a sound to become silent, at the end of the clip. */
