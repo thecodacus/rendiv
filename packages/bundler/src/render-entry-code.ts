@@ -67,14 +67,18 @@ let currentCompositionId = null;
 let inputProps = {};
 let rootInstance = null;
 let resolveFrameReady = null;
+let rejectFrame = null;
+// What broke the picture. Without this the frames would silently turn black.
+let renderError = null;
 
 window.__RENDIV_SET_FRAME__ = (frame) => {
   const t0 = performance.now();
   currentFrame = frame;
   rerender();
   window.__RENDIV_RENDER_MS__ = performance.now() - t0;
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     resolveFrameReady = resolve;
+    rejectFrame = reject;
     // Check immediately if already ready
     checkReady();
   });
@@ -92,6 +96,11 @@ window.__RENDIV_SET_INPUT_PROPS__ = (props) => {
 };
 
 function checkReady() {
+  if (resolveFrameReady && renderError) {
+    resolveFrameReady = null;
+    rejectFrame(renderError);
+    return;
+  }
   if (resolveFrameReady && getPendingHoldCount() === 0) {
     const resolve = resolveFrameReady;
     resolveFrameReady = null;
@@ -170,9 +179,12 @@ function App() {
 }
 
 const container = document.getElementById('root');
-rootInstance = createRoot(container);
+rootInstance = createRoot(container, {
+  onUncaughtError: (error) => { renderError = error; },
+});
 
 function rerender() {
+  renderError = null;
   flushSync(() => {
     rootInstance.render(React.createElement(App));
   });
