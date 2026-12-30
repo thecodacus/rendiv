@@ -100,7 +100,7 @@ class ErrorBoundary extends React.Component<
 }
 
 // Read the entry point from the generated code's data attribute (set by studio-entry-code)
-const ENTRY_POINT = (window as Record<string, unknown>).__RENDIV_STUDIO_ENTRY__ as string ?? 'src/index.tsx';
+const ENTRY_POINT = (window as unknown as Record<string, unknown>).__RENDIV_STUDIO_ENTRY__ as string ?? 'src/index.tsx';
 // When set, Studio was launched from a workspace and can navigate back
 const WORKSPACE_DIR = (window as unknown as Record<string, unknown>).__RENDIV_WORKSPACE_DIR__ as string | undefined;
 
