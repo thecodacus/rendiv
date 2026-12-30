@@ -29,7 +29,7 @@
   color: var(--studio-ink);
   font: 13px/1.45 var(--studio-font);
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
+  overflow: clip;
   user-select: none;
   -webkit-user-select: none;
 
