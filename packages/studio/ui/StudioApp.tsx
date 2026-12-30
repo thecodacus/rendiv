@@ -19,6 +19,7 @@ import { TimelineEditor } from './TimelineEditor';
 import { RenderQueue, type RenderJob } from './RenderQueue';
 import { RenderSettingsModal, type RenderSettings } from './RenderSettingsModal';
 import { Terminal } from './Terminal';
+import { useEdits } from './edit/use-edits';
 import { layoutStyles, scrollbarCSS, colors, fonts, tabToggleStyles } from './styles';
 
 // --- Error Boundary ---
@@ -331,6 +332,9 @@ const StudioApp: React.FC = () => {
     setTimelineView(view);
     localStorage.setItem('rendiv-studio:timeline-view', view);
   }, []);
+
+  // The edit, if the project has one. Also re-renders Root, so a composition's length follows its edit.
+  useEdits();
 
   // Media info registry: reads from __RENDIV_MEDIA_INFO__ + listens for sync events
   useEffect(() => {
