@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 import ffmpegStatic from 'ffmpeg-static';
 
+import { buildAudioGraph } from './audio-graph.js';
 import type { AudioSourceInfo } from './types.js';
 
 const ffmpegPath: string = ffmpegStatic as unknown as string;
@@ -86,65 +87,8 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
     args.push('-i', audio.filePath);
   }
 
-  // Build filter graph for audio processing
-  let filterGraph = '';
   if (resolvedAudio.length > 0) {
-    const filterParts: string[] = [];
-    const mixInputs: string[] = [];
-
-    for (let i = 0; i < resolvedAudio.length; i++) {
-      const audio = resolvedAudio[i];
-      const inputIdx = i + 1; // input 0 is the video frames
-      const delayMs = Math.round((audio.startAtFrame / fps) * 1000);
-      const startFromSec = audio.startFrom / fps;
-      // Trim from the *source* file.  When playbackRate != 1 the source
-      // is consumed faster/slower than real-time, so we need more/less
-      // source material.  After atempo scales it, the output duration
-      // will equal durationInFrames / fps (the timeline duration).
-      const durationSec = (audio.durationInFrames / fps) * audio.playbackRate;
-      const label = `a${i}`;
-
-      // Build per-source filter chain: trim → atempo → adelay → volume
-      const filters: string[] = [];
-
-      // Trim: skip into source file and limit duration
-      filters.push(`atrim=start=${startFromSec.toFixed(6)}:duration=${durationSec.toFixed(6)}`);
-      filters.push('asetpts=PTS-STARTPTS');
-
-      // Playback rate adjustment via atempo (supports 0.5–100, chain for wider range)
-      if (audio.playbackRate !== 1) {
-        const tempoFilters = buildAtempoChain(audio.playbackRate);
-        filters.push(...tempoFilters);
-      }
-
-      // Delay: offset audio start position in the timeline
-      if (delayMs > 0) {
-        filters.push(`adelay=${delayMs}|${delayMs}`);
-      }
-
-      // Volume
-      if (audio.volume !== 1) {
-        filters.push(`volume=${audio.volume.toFixed(4)}`);
-      }
-
-      filterParts.push(`[${inputIdx}:a]${filters.join(',')}[${label}]`);
-      mixInputs.push(`[${label}]`);
-    }
-
-    // Mix all audio tracks together
-    if (mixInputs.length === 1) {
-      filterGraph = `${filterParts[0].replace(`[${mixInputs[0].slice(1, -1)}]`, '[aout]')}`.replace(
-        filterParts[0],
-        filterParts[0]
-      );
-      // Simpler: just rename the output label
-      filterGraph = filterParts[0].slice(0, filterParts[0].lastIndexOf('[')) + '[aout]';
-    } else {
-      filterGraph = filterParts.join(';')
-        + `;${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=longest:normalize=0[aout]`;
-    }
-
-    args.push('-filter_complex', filterGraph);
+    args.push('-filter_complex', buildAudioGraph(resolvedAudio, fps));
     args.push('-map', '0:v', '-map', '[aout]');
   }
 
@@ -166,7 +110,7 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
     }
   }
 
-  // Ensure output duration matches the video (don't let audio extend it)
+  // The sound goes on in silence for ever, so the video decides how long the output is
   args.push('-shortest');
 
   args.push(outputPath);
@@ -192,28 +136,4 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
       reject(new Error(`Failed to spawn FFmpeg: ${err.message}`));
     });
   });
-}
-
-/**
- * FFmpeg's atempo filter only supports values in [0.5, 100].
- * For rates outside this range, chain multiple atempo filters.
- */
-function buildAtempoChain(rate: number): string[] {
-  const filters: string[] = [];
-  let remaining = rate;
-
-  if (remaining < 0.5) {
-    while (remaining < 0.5) {
-      filters.push('atempo=0.5');
-      remaining /= 0.5;
-    }
-  } else if (remaining > 100) {
-    while (remaining > 100) {
-      filters.push('atempo=100');
-      remaining /= 100;
-    }
-  }
-
-  filters.push(`atempo=${remaining.toFixed(6)}`);
-  return filters;
 }

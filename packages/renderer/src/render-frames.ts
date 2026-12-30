@@ -233,14 +233,16 @@ export async function renderFrames(options: RenderFramesOptions): Promise<Render
     const renderEndTime = profiling ? performance.now() : 0;
 
     // Collect audio source metadata registered by Audio/Video components.
-    // The persistent Map accumulates entries across all frames, so reading
-    // from any page after rendering captures everything.
-    const audioSources = await pages[0].evaluate(() => {
-      const w = window as any;
-      const map = w.__RENDIV_AUDIO_SOURCES__ as Map<string, unknown> | undefined;
-      if (!map || map.size === 0) return [];
-      return Array.from(map.values());
-    }) as AudioSourceInfo[];
+    // A page only knows the sounds of the frames it rendered itself, so ask all of them.
+    const sounds = new Map<string, AudioSourceInfo>();
+    for (const page of pages) {
+      const entries = await page.evaluate(() => {
+        const map = (window as any).__RENDIV_AUDIO_SOURCES__ as Map<string, unknown> | undefined;
+        return [...(map ?? [])];
+      }) as [string, AudioSourceInfo][];
+      for (const [key, source] of entries) sounds.set(key, source);
+    }
+    const audioSources = [...sounds.values()];
 
     // Cleanup pages
     for (const page of pages) {
