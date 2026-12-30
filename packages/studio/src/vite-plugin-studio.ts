@@ -4,7 +4,9 @@ import { readFile, writeFile, unlink, readdir, stat as fsStat, mkdir, rename, rm
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { join, resolve, relative, normalize } from 'node:path';
+import { Agent, type AgentRequest } from './agent.js';
 import { EDIT_FILE, EditFiles } from './edit-files.js';
+import { ShotFiles, SOURCE_FILE } from './shot-files.js';
 
 export interface StudioPluginOptions {
   studioHtmlFileName: string;
@@ -293,9 +295,23 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
   return {
     name: 'rendiv-studio',
 
+    // Tells the page which file each component comes from. Runs after the React plugin, which has found them all.
+    transform(code, id) {
+      const file = relative(process.cwd(), id.split('?')[0]);
+      if (file.startsWith('..') || file.includes('node_modules') || !code.includes('$RefreshReg$(')) return;
+      const mark = `;(window.__RENDIV_SOURCES__ ??= new WeakMap()).set($1, ${JSON.stringify(file)});`;
+      return { code: code.replace(/^\$RefreshReg\$\((\w+), .*\);?$/gm, `$&${mark.replaceAll('$1', '$$1')}`), map: null };
+    },
+
     // An edit file reaches the page as data, never as a hot update or a reload.
     async hotUpdate({ file, type, server }) {
-      if (!file.endsWith(EDIT_FILE)) return;
+      if (!file.endsWith(EDIT_FILE)) {
+        // The page may have the text of this file open.
+        if (this.environment.name === 'client' && SOURCE_FILE.test(file)) {
+          server.ws.send({ type: 'custom', event: 'rendiv:source-file', data: { file: relative(process.cwd(), file) } });
+        }
+        return;
+      }
       if (this.environment.name === 'client' && type !== 'delete' && editFiles.paths().includes(file)) {
         const text = await editFiles.outsideChange(file);
         if (text !== null) {
@@ -337,6 +353,44 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
 
         next();
       });
+
+      // Source files of shots
+      const shotFiles = new ShotFiles(server);
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0];
+        const answer = (result: Promise<object>) => {
+          result.then((data) => jsonResponse(res, data), (err: Error) => jsonResponse(res, { error: err.message }, 400));
+        };
+        // GET /source?file=: the text of a file, and its mistake if it has one
+        if (req.method === 'GET' && path === '/__rendiv_api__/source') {
+          return answer(shotFiles.read(new URL(req.url!, 'http://localhost').searchParams.get('file') ?? ''));
+        }
+        // PUT /source: save a file
+        if (req.method === 'PUT' && path === '/__rendiv_api__/source') {
+          return answer(readBody(req).then((raw) => {
+            const { file, text, base } = JSON.parse(raw);
+            return shotFiles.save(file, text, base);
+          }));
+        }
+        // PUT /shots: a new take of a shot, or a new shot beside another one
+        if (req.method === 'PUT' && path === '/__rendiv_api__/shots') {
+          return answer(readBody(req).then(async (raw) => {
+            const { file, name, length, words } = JSON.parse(raw);
+            if (name === undefined) return { name: await shotFiles.newTake(file) };
+            await shotFiles.newShot(file, name, length, words);
+            return { name };
+          }));
+        }
+        next();
+      });
+
+      // The agent of the Shots room
+      const agent = new Agent((state) => server.ws.send({ type: 'custom', event: 'rendiv:agent', data: state }));
+      server.ws.on('rendiv:agent-state', (_data, client) => client.send('rendiv:agent', agent.getState()));
+      server.ws.on('rendiv:agent-ask', (request: AgentRequest) => void agent.ask(request));
+      server.ws.on('rendiv:agent-answer', ({ id, allow }: { id: string; allow: boolean }) => agent.answer(id, allow));
+      server.ws.on('rendiv:agent-stop', () => agent.stop());
+      server.httpServer?.on('close', () => agent.stop());
 
       // Timeline override API endpoints
       server.middlewares.use((req, res, next) => {
