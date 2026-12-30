@@ -98,12 +98,20 @@ function shift(edit: EditData, frame: number, by: number, except?: string): Edit
   });
 }
 
+/** A sound effect belongs to the picture it starts on, and moves with it. */
+function attach(edit: EditData, track: EditTrackName, clip: EditClip): EditClip {
+  if (track !== 'FX') return clip;
+  const { with: _old, ...free } = clip;
+  const under = edit.tracks.V1.find((c) => c.at <= clip.at && clip.at < endOf(c));
+  return under ? { ...free, with: under.id } : free;
+}
+
 export function moveClip(edit: EditData, id: string, at: number, track: EditTrackName): EditData {
   const { clip } = findClip(edit, id)!;
   const to = Math.max(0, at);
   const by = to - clip.at;
   const moved = build(edit, all(edit).map((entry) => {
-    if (entry.clip.id === id) return { clip: { ...entry.clip, at: to }, track };
+    if (entry.clip.id === id) return { clip: attach(edit, track, { ...entry.clip, at: to }), track };
     if (entry.clip.with === id) return { ...entry, clip: { ...entry.clip, at: Math.max(0, entry.clip.at + by) } };
     return entry;
   }));
@@ -157,7 +165,7 @@ export function removeClip(edit: EditData, id: string, close = false): EditData 
 }
 
 export function addClip(edit: EditData, track: EditTrackName, clip: EditClip): EditData {
-  return overwrite(build(edit, [...all(edit), { clip, track }]), clip.id);
+  return overwrite(build(edit, [...all(edit), { clip: attach(edit, track, clip), track }]), clip.id);
 }
 
 /** Changes settings of a clip. A setting at its default is left out of the file. */

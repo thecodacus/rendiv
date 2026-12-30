@@ -30,6 +30,8 @@ export class EditStore {
   private state: EditState = { edits: new Map(), files: new Map(), past: [], future: [], problem: null };
   private disk = new Map<string, EditFile>();
   private listeners = new Set<() => void>();
+  /** The real edit while a drag shows another one. */
+  private before: Edits | null = null;
   /** Saves run one after the other. */
   private saving: Promise<void> = Promise.resolve();
 
@@ -74,15 +76,41 @@ export class EditStore {
     this.set({ edits, files: names, problem });
   }
 
+  /** The edit without an unfinished drag. */
+  private real(): Edits {
+    return this.before ?? this.state.edits;
+  }
+
+  /**
+   * Shows an edit while the user drags, without saving it. `from` is the edit the drag started on;
+   * false when that was replaced in the meantime, for example by an agent.
+   */
+  preview(from: Edits, next: EditData): boolean {
+    if (this.real() !== from) return false;
+    this.before = from;
+    this.set({ edits: new Map(from).set(next.section, next) });
+    return true;
+  }
+
+  endPreview(): void {
+    if (!this.before) return;
+    const edits = this.before;
+    this.before = null;
+    this.set({ edits });
+  }
+
   /** One finished action of the user: shown, saved, and one step for undo. */
   change(next: EditData): void {
-    const { edits, past } = this.state;
-    if (edits.get(next.section) === next) return;
+    const edits = this.real();
+    const { past } = this.state;
+    if (edits.get(next.section) === next) return this.endPreview();
+    this.before = null;
     this.set({ edits: new Map(edits).set(next.section, next), past: [...past, edits], future: [] });
     this.save();
   }
 
   undo(): void {
+    this.endPreview();
     const { edits, past, future } = this.state;
     if (!past.length) return;
     this.set({ edits: past[past.length - 1], past: past.slice(0, -1), future: [...future, edits] });
@@ -90,6 +118,7 @@ export class EditStore {
   }
 
   redo(): void {
+    this.endPreview();
     const { edits, past, future } = this.state;
     if (!future.length) return;
     this.set({ edits: future[future.length - 1], past: [...past, edits], future: future.slice(0, -1) });
@@ -110,8 +139,10 @@ export class EditStore {
     try {
       const edit = parseEdit(text);
       if (edit.section !== section) throw new Error(`its section was renamed to "${edit.section}". Reload the page`);
-      const { edits, past } = this.state;
+      const edits = this.real();
+      const { past } = this.state;
       if (formatEdit(edit) === formatEdit(edits.get(section)!)) return this.set({ problem: null });
+      this.before = null;
       this.set({ edits: new Map(edits).set(section, edit), past: [...past, edits], future: [], problem: null });
     } catch (error) {
       this.set({ problem: `${file} has a mistake: ${(error as Error).message}` });
@@ -132,7 +163,7 @@ export class EditStore {
   }
 
   private async put(section: string, known: EditFile): Promise<void> {
-    const text = formatEdit(this.state.edits.get(section)!);
+    const text = formatEdit(this.real().get(section)!);
     if (sameEdit(text, known.text)) return;
     try {
       const response = await fetch(API, {

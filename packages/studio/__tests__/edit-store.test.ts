@@ -148,6 +148,35 @@ describe('EditStore', () => {
     expect(store.getState().problem).toContain('"Inline" does not come from a .edit.json file');
   });
 
+  it('shows a drag without saving it, as one undo step at the end', async () => {
+    const store = await loaded();
+    const from = store.getState().edits;
+    expect(store.preview(from, at(5))).toBe(true);
+    expect(store.preview(from, at(6))).toBe(true);
+    expect(shown()).toBe(6);
+    await store.saved();
+    expect([onDisk(), store.getState().past.length]).toEqual([0, 0]);
+    store.change(at(6));
+    await store.saved();
+    expect([shown(), onDisk(), store.getState().past.length]).toEqual([6, 6, 1]);
+    store.undo();
+    expect(shown()).toBe(0);
+  });
+
+  it('drops an unfinished drag when it ends without a change or the file changes', async () => {
+    const store = await loaded();
+    const from = store.getState().edits;
+    store.preview(from, at(5));
+    store.endPreview();
+    expect(store.getState().edits).toBe(from);
+    store.preview(from, at(5));
+    store.outsideChange('src/hook.edit.json', formatEdit(at(50)));
+    expect(store.preview(from, at(8))).toBe(false);
+    expect(shown()).toBe(50);
+    store.undo();
+    expect(shown()).toBe(0);
+  });
+
   it('has nothing to do in a project without edit files', async () => {
     disk = {};
     const store = await loaded();

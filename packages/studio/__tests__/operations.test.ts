@@ -51,6 +51,12 @@ describe('move', () => {
     expect(row(edit)).toEqual(['c01 0-100', 'c03 170-210']);
   });
 
+  it('attaches a sound to the picture it lands on', () => {
+    expect(get(op.moveClip(base, 's01', 20, 'FX'), 's01').with).toBe('c01');
+    expect(get(op.moveClip(base, 's01', 155, 'FX'), 's01')).not.toHaveProperty('with');
+    expect(get(op.addClip(base, 'FX', { id: 's03', file: 'a.wav', at: 180, len: 5 }), 's03').with).toBe('c03');
+  });
+
   it('lets sound effects lie over each other', () => {
     expect(row(op.moveClip(base, 's02', 122, 'FX'), 'FX')).toEqual(['s01 120-128', 's02 122-130']);
   });
