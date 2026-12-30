@@ -147,6 +147,22 @@ describe('Edit', () => {
     expect(() => render(ui(data, 0, 'rendering'))).toThrow('boom');
   });
 
+  it('tells it once when the list of sections and the shots are written inline', () => {
+    const data = one({ shot: 'Count' });
+    const told = vi.fn();
+    document.addEventListener('rendiv:edit-info', told);
+    const inline = () => (
+      <TimelineContext.Provider value={{ frame: 0, playing: false, playingRef: { current: false } }}>
+        <Edit data={[data]} shots={{ Count: { component: Counter, durationInFrames: 100 } }} />
+      </TimelineContext.Provider>
+    );
+    const { rerender } = render(inline());
+    rerender(inline());
+    rerender(inline());
+    expect(told).toHaveBeenCalledTimes(1);
+    document.removeEventListener('rendiv:edit-info', told);
+  });
+
   it('follows the live edit of the Studio and tells it what is on screen', () => {
     const data = one({ shot: 'Count' });
     const { container, unmount } = render(ui(data, 10));

@@ -3,6 +3,7 @@ import React, {
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
@@ -35,13 +36,17 @@ const NO_SHOTS: EditShots = {};
 const mediaStyle: CSSProperties = { width: '100%', height: '100%', objectFit: 'contain' };
 
 /** Plays an edit: every clip becomes an ordinary `<Sequence>`. */
-export function Edit({ data, shots = NO_SHOTS }: EditProps): React.ReactElement {
+export function Edit({ data, shots: givenShots = NO_SHOTS }: EditProps): React.ReactElement {
   const live = useSyncExternalStore(subscribeToLiveEdits, getLiveEdits, () => undefined);
-  const sections = useMemo(() => resolveSections(data, live), [data, live]);
+  // Written inline, lists and objects are new on every render. The Studio is only told about real changes.
+  const sections = useKept(resolveSections(data, live), sameSections);
+  const shots = useKept(givenShots, sameShots);
   const frame = useFrame();
   const composition = useContext(CompositionContext);
   const isRendering = useContext(RendivEnvironmentContext).environment === 'rendering';
   const isNested = useContext(SequenceContext).id !== null;
+
+  const infoRef = useRef<EditInfo | null>(null);
 
   // Tell the Studio which edit is on screen, unless it is only a part of the composition.
   // A layout effect, so the right room shows before the first paint.
@@ -50,13 +55,15 @@ export function Edit({ data, shots = NO_SHOTS }: EditProps): React.ReactElement 
     const w = window as unknown as Record<string, unknown>;
     const info: EditInfo = { sections, shots };
     w.__RENDIV_EDIT_INFO__ = info;
+    infoRef.current = info;
     document.dispatchEvent(new CustomEvent('rendiv:edit-info'));
-    return () => {
-      if (w.__RENDIV_EDIT_INFO__ !== info) return;
-      delete w.__RENDIV_EDIT_INFO__;
-      document.dispatchEvent(new CustomEvent('rendiv:edit-info'));
-    };
   }, [sections, shots, isRendering, isNested]);
+  useLayoutEffect(() => () => {
+    const w = window as unknown as Record<string, unknown>;
+    if (!infoRef.current || w.__RENDIV_EDIT_INFO__ !== infoRef.current) return;
+    delete w.__RENDIV_EDIT_INFO__;
+    document.dispatchEvent(new CustomEvent('rendiv:edit-info'));
+  }, []);
 
   // Files are mounted a second early in the player, so a cut does not wait for them to load.
   const premountFile = isRendering ? 0 : composition?.fps ?? 30;
@@ -96,6 +103,23 @@ export function Edit({ data, shots = NO_SHOTS }: EditProps): React.ReactElement 
 }
 
 Edit.displayName = 'Edit';
+
+/** The previous value as long as the new one is the same. */
+function useKept<T>(value: T, same: (a: T, b: T) => boolean): T {
+  const kept = useRef(value);
+  if (!same(kept.current, value)) kept.current = value;
+  return kept.current;
+}
+
+const sameSections = (a: EditData[], b: EditData[]): boolean =>
+  a.length === b.length && a.every((section, i) => section === b[i]);
+
+const sameShots = (a: EditShots, b: EditShots): boolean => {
+  if (a === b) return true;
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) =>
+    a[name].component === b[name]?.component && a[name].durationInFrames === b[name].durationInFrames);
+};
 
 interface ClipProps {
   clip: EditClip;
