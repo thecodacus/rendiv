@@ -48,7 +48,9 @@ export interface EditTimelineProps {
   closeGaps: boolean;
   durations: ReadonlyMap<string, number>;
   words: ReadonlyMap<string, Word[]>;
-  onOpenShot: (name: string) => void;
+  /** Shows only this clip's track and the voice, to look at and not to cut. Other clips open with a click. */
+  strip?: { section: string; id: string; track: EditTrackName };
+  onOpenShot: (clip: Selection) => void;
   onSection: (section: PlacedSection) => void;
   onMessage: (text: string) => void;
   handleRef: React.RefObject<TimelineHandle | null>;
@@ -61,9 +63,10 @@ const NAME_HEIGHT = 18;
 export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
   const {
     sections, shots, config, store, playhead, selection, onSelect, view, onView, snapping, closeGaps,
-    durations, words, onOpenShot, onSection, onMessage, handleRef,
+    durations, words, strip, onOpenShot, onSection, onMessage, handleRef,
   } = props;
   const { fps } = config;
+  const isStrip = strip !== undefined;
   const lanesRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -85,7 +88,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
   const px = width / (to - from);
   const total = totalLength(sections);
   /** Zoomed out so far that single clips say nothing: one block per section. */
-  const far = sections.length > 1 && px * fps < 7.5;
+  const far = !strip && sections.length > 1 && px * fps < 7.5;
   /** Close enough that spoken words do not run into each other. */
   const wordy = px * fps > 120;
   const placedWords = useMemo(() => placeWords(sections, words, fps), [sections, words, fps]);
@@ -110,7 +113,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
       const line = playheadRef.current!;
       line.style.left = `${(frame - a) / (b - a) * 100}%`;
       line.hidden = frame < a || frame > b;
-      if (playhead.playing() && line.hidden) {
+      if (playhead.playing() && line.hidden && !isStrip) {
         // Turn the page when the playhead runs out of it.
         const start = Math.max(0, frame - (b - a) * 0.08);
         move([start, start + b - a]);
@@ -130,6 +133,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
   useEffect(() => {
     const lanes = lanesRef.current!;
     const onWheel = (e: WheelEvent) => {
+      if (isStrip) return;
       e.preventDefault();
       const { view: [a, b], sections: all, onView: move, width: w } = latest.current;
       const end = totalLength(all);
@@ -143,7 +147,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
     };
     lanes.addEventListener('wheel', onWheel, { passive: false });
     return () => lanes.removeEventListener('wheel', onWheel);
-  }, [frameAt]);
+  }, [frameAt, isStrip]);
 
   // ---- snapping ----
   const snapper = useCallback((moving: Selection | null) => {
@@ -271,7 +275,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
   };
 
   // ---- drawing ----
-  const lanes: [EditTrackName, number][] = [
+  const lanes: [EditTrackName, number][] = strip ? [[strip.track, tall ? 96 : 74], ['VO', tall ? 64 : 54]] : [
     ['V2', 40], ['V1', tall ? 100 : 70], ['VO', tall ? 64 : 44], ['FX', 14],
     ...(hasMusic ? [['MU', 28] as [EditTrackName, number]] : []),
   ];
@@ -282,8 +286,16 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
   const isSelected = (placed: PlacedSection, clip: EditClip) =>
     selection?.id === clip.id && selection.section === placed.edit.section;
 
+  const isOpen = (placed: PlacedSection, clip: EditClip) => clip.id === strip?.id && placed.edit.section === strip.section;
+
   const press = (e: React.PointerEvent, placed: PlacedSection, clip: EditClip, track: EditTrackName, part: 'move' | 'start' | 'end') => {
     if (e.button !== 0) return;
+    if (strip) {
+      // The clip itself is for looking around in it, like the empty space.
+      if (clip.shot === undefined || isOpen(placed, clip)) return;
+      e.stopPropagation();
+      return onOpenShot({ section: placed.edit.section, id: clip.id });
+    }
     e.stopPropagation();
     if (!isSelected(placed, clip)) onSelect({ section: placed.edit.section, id: clip.id });
     dragClip(e, placed, clip, track, part);
@@ -303,8 +315,8 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
         'data-clip': key,
         onPointerDown: (e: React.PointerEvent) => press(e, placed, clip, track, 'move'),
       };
-      const selected = isSelected(placed, clip) ? ' selected' : '';
-      const edges = (
+      const selected = strip ? (op.isPicture(track) && !isOpen(placed, clip) ? ' other' : '') : isSelected(placed, clip) ? ' selected' : '';
+      const edges = !strip && (
         <>
           <div className="edge" onPointerDown={(e) => press(e, placed, clip, track, 'start')} />
           <div className="edge right" onPointerDown={(e) => press(e, placed, clip, track, 'end')} />
@@ -333,7 +345,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
           key={key}
           {...common}
           className={`clip${selected}`}
-          onDoubleClick={() => (clip.shot === undefined ? onMessage('This is a file, so there is no shot to open.') : onOpenShot(clip.shot))}
+          onDoubleClick={() => (clip.shot === undefined ? onMessage('This is a file, so there is no shot to open.') : onOpenShot({ section: placed.edit.section, id: clip.id }))}
         >
           <ClipPictures clip={clip} shots={shots} own={own} width={w} height={height - NAME_HEIGHT} left={left} config={config} />
           {needed < clip.len && (
@@ -352,11 +364,11 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
     if (own === undefined || clip.trimmed) return [];
     const needed = op.ownLength(clip, own);
     const x = (placed.start + op.endOf(clip) - from) * px;
-    return needed > clip.len && x > 0 && x < width ? [{ placed, clip, needed, x }] : [];
+    return needed > clip.len && (!strip || isOpen(placed, clip)) && x > 0 && x < width ? [{ placed, clip, needed, x }] : [];
   }));
 
   return (
-    <div className="er-timeline">
+    <div className={`er-timeline${strip ? ' strip' : ''}`}>
       <div
         ref={lanesRef}
         className={`lanes${wordy ? ' wordy' : ''}`}
@@ -366,9 +378,11 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
           scrub(e);
         }}
       >
-        <div className="ruler" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); scrub(e); } }}>
-          {marks.map((f) => <i key={f} style={{ left: (f - from) * px }}>{timecode(f, fps, step % fps !== 0)}</i>)}
-        </div>
+        {!strip && (
+          <div className="ruler" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); scrub(e); } }}>
+            {marks.map((f) => <i key={f} style={{ left: (f - from) * px }}>{timecode(f, fps, step % fps !== 0)}</i>)}
+          </div>
+        )}
         {lanes.map(([track, height]) => (
           <div key={track} className={`lane${dropTrack === track ? ' target' : ''}`} data-track={track} style={{ height }}>
             {far && track === 'V1' && sections.map((placed) => (

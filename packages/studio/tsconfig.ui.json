@@ -7,5 +7,5 @@
     "declarationMap": false,
     "types": ["vite/client", "node"]
   },
-  "include": ["ui/edit", "__tests__"]
+  "include": ["ui/edit", "ui/shots", "__tests__"]
 }

@@ -18,6 +18,8 @@ export interface EditState {
   future: readonly Edits[];
   /** Why the edit is not what the files say, in words for the user. */
   problem: string | null;
+  /** The files have been read, if there are any. */
+  loaded: boolean;
 }
 
 const API = '/__rendiv_api__/edits';
@@ -27,7 +29,7 @@ const API = '/__rendiv_api__/edits';
  * Lives outside React, like the timeline overrides, because `<Edit>` comes from the project's own copy of the core.
  */
 export class EditStore {
-  private state: EditState = { edits: new Map(), files: new Map(), past: [], future: [], problem: null };
+  private state: EditState = { edits: new Map(), files: new Map(), past: [], future: [], problem: null, loaded: false };
   private disk = new Map<string, EditFile>();
   private listeners = new Set<() => void>();
   /** The real edit while a drag shows another one. */
@@ -54,7 +56,7 @@ export class EditStore {
 
   async load(): Promise<void> {
     const response = await fetch(API);
-    if (!response.ok) return this.set({ problem: 'The edit files could not be read.' });
+    if (!response.ok) return this.set({ problem: 'The edit files could not be read.', loaded: true });
     const { files } = await response.json() as { files: EditFile[] };
     const edits = new Map<string, EditData>();
     const names = new Map<string, string>();
@@ -73,7 +75,7 @@ export class EditStore {
         problem = `${file} has a mistake: ${(error as Error).message}`;
       }
     }
-    this.set({ edits, files: names, problem });
+    this.set({ edits, files: names, problem, loaded: true });
   }
 
   /** The edit without an unfinished drag. */

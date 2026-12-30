@@ -18,6 +18,10 @@ import '${normalizedEntry}';
 import { createStudioApp } from '${normalizedUiDir}/StudioApp.tsx';
 
 createStudioApp(document.getElementById('root'));
+
+// A change React cannot swap by itself, like a new shot or another length, runs this file and the project's entry again
+// instead of reloading the page. The project calls setRootComponent, and the Studio that is there draws the new root.
+import.meta.hot?.accept();
 `;
 }
 

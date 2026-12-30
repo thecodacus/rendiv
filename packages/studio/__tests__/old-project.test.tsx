@@ -42,9 +42,10 @@ beforeEach(async () => {
 afterEach(() => { root.remove(); });
 
 describe('a project without an edit file', () => {
-  it('opens in the studio it always had', () => {
+  it('opens in the Shots room, with its folders and layers, and has no Edit room', () => {
     const text = root.textContent!;
-    for (const part of ['Copy render cmd', 'Render', 'Tracks', 'Tree', 'Video', 'Intro', 'Main', 'frame 0']) expect(text).toContain(part);
+    for (const part of ['Export', 'Tracks', 'Tree', 'Compositions', 'Video', 'Shots', 'Intro', 'Main', 'frame 0']) expect(text).toContain(part);
+    expect(root.querySelector('.shots-room')).not.toBeNull();
     expect([...root.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Edit');
   });
 

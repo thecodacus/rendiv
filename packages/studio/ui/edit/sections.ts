@@ -35,7 +35,7 @@ export const sectionAt = (sections: PlacedSection[], frame: number): PlacedSecti
 export function shotLength(shots: EditShots, clip: Pick<EditClip, 'shot' | 'props'>): number | undefined {
   const shot = clip.shot === undefined ? undefined : shots[clip.shot];
   if (!shot) return undefined;
-  return typeof shot.durationInFrames === 'function' ? shot.durationInFrames(clip.props ?? {}) : shot.durationInFrames;
+  return typeof shot.durationInFrames === 'function' ? shot.durationInFrames({ ...shot.defaultProps, ...clip.props }) : shot.durationInFrames;
 }
 
 export interface PlacedWord {

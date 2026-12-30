@@ -117,9 +117,9 @@ describe('the Edit room', () => {
     expect(root.textContent).toContain('sky 0');
     fireEvent.click(button('Shots'));
     await settle(60);
-    expect(window.location.hash).toBe('#Scene');
+    expect(window.location.hash).toBe('#Sky');
     expect(root.querySelector('.edit-room')).toBeNull();
-    expect(root.textContent).toContain('Copy render cmd');
+    expect(root.querySelector('.shots-room')).not.toBeNull();
     fireEvent.click(button('Edit'));
     await settle(60);
     expect(root.querySelector('.edit-room .time')!.textContent).toContain('0:02:20');

@@ -14,6 +14,8 @@ const PATHS = {
   pause: 'M4 3h3v10H4zM9 3h3v10H9z',
   close: 'M4 2.900 8 6.900l4-4 1.100 1.100-4 4 4 4-1.100 1.100-4-4-4 4-1.100-1.100 4-4-4-4z',
   down: 'M2 5h12l-6 7z',
+  send: 'M8 2l5 5-1.100 1.100-3.100-3.100V14H7.200V5L4.100 8.100 3 7z',
+  stop: 'M4 4h8v8H4z',
 };
 
 export const Icon: React.FC<{ name: keyof typeof PATHS }> = ({ name }) => (

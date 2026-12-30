@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Player, type PlayerRef } from '@rendiv/player';
 import type { CompositionConfig, CompositionEntry, EditShots } from '@rendiv/core';
-// @ts-ignore — Vite asset import, no types needed
-import logoUrl from '../logo.svg';
 import { ClipSettings } from './ClipSettings';
 import {
   EditTimeline, zoomView,
@@ -13,7 +11,7 @@ import { Icon } from './icons';
 import { Library } from './Library';
 import { loadDuration, loadWords, useLoaded } from './media';
 import * as op from './operations';
-import { Rooms } from './Rooms';
+import { Keys, Top, type Menu } from './Top';
 import { placeSections, sectionAt, timecode, totalLength, type PlacedSection, type Selection } from './sections';
 import { pausePictures } from './shot-picture';
 import { editStore, getEditInfo, useEditInfo, useEdits } from './use-edits';
@@ -28,6 +26,8 @@ export interface EditRoomMemory {
   settings: boolean;
   snapping: boolean;
   closeGaps: boolean;
+  /** The clip whose shot is open in the Shots room. */
+  open?: Selection | null;
 }
 
 const NEW: EditRoomMemory = { frame: 0, selection: null, library: false, settings: false, snapping: true, closeGaps: false };
@@ -48,12 +48,10 @@ export interface EditRoomProps {
   /** False while a dialog lies over the room and has the keyboard. */
   active: boolean;
   queueCount: number;
-  /** Names of the shots that can be opened in the Shots room. */
-  openable: ReadonlySet<string>;
-  /** Goes to the Shots room, to a certain shot if there is one. */
-  onShots?: (name?: string) => void;
+  /** Goes to the Shots room, to the shot of a clip if there is one. */
+  onShots?: (open?: { clip: Selection }) => void;
   onExport: () => void;
-  onTogglePanel: () => void;
+  onPanel: (panel: 'queue' | 'terminal') => void;
   onBackToWorkspace?: () => void;
   /** The composition turned out to have no edit. */
   onNoEdit: () => void;
@@ -66,9 +64,9 @@ const KEYS: [string, string][] = [
 
 /** The room where shots, video, voice and sounds are cut into a video. */
 export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
-  const { composition, inputProps, projectName, memory, active, queueCount, openable, onShots, onExport, onTogglePanel, onBackToWorkspace, onNoEdit } = props;
+  const { composition, inputProps, projectName, memory, active, queueCount, onShots, onExport, onPanel, onBackToWorkspace, onNoEdit } = props;
   const { fps, width, height } = composition;
-  const { past, future, files, problem } = useEdits();
+  const { past, files, problem } = useEdits();
   const info = useEditInfo();
   const shots = info?.shots ?? NO_SHOTS;
   const sections = useMemo(() => placeSections(info?.sections ?? []), [info?.sections]);
@@ -81,7 +79,7 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
   const [settings, setSettings] = useState(start.settings);
   const [snapping, setSnapping] = useState(start.snapping);
   const [closeGaps, setCloseGaps] = useState(start.closeGaps);
-  const [menu, setMenu] = useState<'sections' | 'more' | null>(null);
+  const [menu, setMenu] = useState<Menu>(null);
   const [showFile, setShowFile] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -241,11 +239,8 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
   const remove = () => {
     if (selected) change(op.removeClip(selected.edit, selected.clip.id, closeGaps));
   };
-  const openShot = useCallback((name: string) => {
-    if (onShots && openable.has(name)) onShots(name);
-    else say(`${name} is not a composition of its own, so it cannot be opened.`);
-  }, [onShots, openable, say]);
-  const canOpen = onShots && selected?.clip.shot !== undefined && openable.has(selected.clip.shot);
+  const openShot = useCallback((clip: Selection) => onShots?.({ clip }), [onShots]);
+  const canOpen = onShots && selected?.clip.shot !== undefined;
   const cut = (direction: 1 | -1) => {
     const cuts = sections.flatMap((s) => s.edit.tracks.V1.map((c) => s.start + c.at));
     const frame = playhead.frame();
@@ -306,7 +301,7 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
         arrowright: () => step(by),
         home: () => goTo(0),
         end: () => goTo(total - 1),
-        enter: () => { if (selected?.clip.shot !== undefined) openShot(selected.clip.shot); },
+        enter: () => { if (canOpen) openShot(selection!); },
         escape: () => { if (menu) setMenu(null); else if (showFile) setShowFile(false); else setSelection(null); },
       };
     const action = actions[e.key.toLowerCase()];
@@ -339,43 +334,28 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
         if (menu && !(e.target as HTMLElement).closest('.er-menu, [aria-haspopup]')) setMenu(null);
       }}
     >
-      <div className="er-top">
-        <img src={logoUrl} alt="Rendiv" />
-        {onBackToWorkspace
-          ? <button type="button" className="path" title="Back to projects" onClick={onBackToWorkspace}>{projectName}</button>
-          : <span className="path">{projectName}</span>}
-        <span className="path">/</span>
-        <button type="button" className="text" aria-haspopup="menu" aria-expanded={menu === 'sections'} title="Go to a section" onClick={() => setMenu(menu === 'sections' ? null : 'sections')}>
-          {section}<Icon name="down" />
-        </button>
-        {menu === 'sections' && (
-          <div className="er-menu sections" role="menu">
-            {sections.map((s) => (
-              <button key={s.edit.section} type="button" role="menuitem" aria-current={s.edit.section === section} onClick={() => goSection(s)}>
-                {s.edit.section}<span>{timecode(s.length, fps, false)}</span>
-              </button>
-            ))}
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); setView([0, Math.max(60, total * 1.005)]); }}>
-              Whole video<span>{timecode(total, fps, false)}</span>
-            </button>
-          </div>
-        )}
-        {onShots && <Rooms room="edit" onChange={(room) => { if (room === 'shots') onShots(canOpen ? selected!.clip.shot : undefined); }} />}
-        <span className="space" />
-        <button type="button" className="icon" aria-label="Undo" title="Undo" disabled={!past.length} onClick={() => editStore.undo()}><Icon name="undo" /></button>
-        <button type="button" className="icon" aria-label="Redo" title="Redo" disabled={!future.length} onClick={() => editStore.redo()}><Icon name="redo" /></button>
-        <button type="button" className="icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menu === 'more'} onClick={() => setMenu(menu === 'more' ? null : 'more')}><Icon name="more" /></button>
-        {menu === 'more' && (
-          <div className="er-menu more" role="menu">
-            <button type="button" role="menuitemcheckbox" aria-checked={snapping} onClick={() => setSnapping(!snapping)}>Snap<span>{snapping ? 'On' : 'Off'}</span></button>
-            <button type="button" role="menuitemcheckbox" aria-checked={closeGaps} onClick={() => setCloseGaps(!closeGaps)}>Close gaps<span>{closeGaps ? 'On' : 'Off'}</span></button>
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); setShowFile(true); }}>Show the edit file</button>
-            <button type="button" role="menuitem" onClick={() => { setMenu(null); onTogglePanel(); }}>Queue and agent{queueCount > 0 && <span>{queueCount} running</span>}</button>
-            <dl>{KEYS.map(([name, key]) => <div key={name}><dt>{name}</dt><dd>{key}</dd></div>)}</dl>
-          </div>
-        )}
-        <button type="button" className="text" onClick={onExport}>Export</button>
-      </div>
+      <Top
+        projectName={projectName}
+        onBackToWorkspace={onBackToWorkspace}
+        section={section}
+        sections={sections}
+        total={total}
+        fps={fps}
+        onSection={goSection}
+        onWholeVideo={() => { setMenu(null); setView([0, Math.max(60, total * 1.005)]); }}
+        room={onShots && 'edit'}
+        onRoom={() => onShots!(canOpen ? { clip: { section: selected!.edit.section, id: selected!.clip.id } } : undefined)}
+        menu={menu}
+        onMenu={setMenu}
+        onExport={onExport}
+      >
+        <button type="button" role="menuitemcheckbox" aria-checked={snapping} onClick={() => setSnapping(!snapping)}>Snap<span>{snapping ? 'On' : 'Off'}</span></button>
+        <button type="button" role="menuitemcheckbox" aria-checked={closeGaps} onClick={() => setCloseGaps(!closeGaps)}>Close gaps<span>{closeGaps ? 'On' : 'Off'}</span></button>
+        <button type="button" role="menuitem" onClick={() => { setMenu(null); setShowFile(true); }}>Show the edit file</button>
+        <button type="button" role="menuitem" onClick={() => { setMenu(null); onPanel('queue'); }}>Render queue{queueCount > 0 && <span>{queueCount} running</span>}</button>
+        <button type="button" role="menuitem" onClick={() => { setMenu(null); onPanel('terminal'); }}>Terminal</button>
+        <Keys keys={KEYS} />
+      </Top>
 
       {library && <Library shots={shots} config={config} onClose={closeLibrary} onTouch={touch} onDrag={drag} onDrop={drop} onPick={pick} />}
 
@@ -395,7 +375,7 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
           <button type="button" className="text" aria-expanded={library} title="Shots, video and sound to drag in" onClick={() => setLibrary(!library)}><Icon name="add" />Add</button>
           {selected && (
             <div className="clip-buttons">
-              {canOpen && <button type="button" className="text" title="Open the shot (Enter)" onClick={() => openShot(selected.clip.shot!)}>Open shot</button>}
+              {canOpen && <button type="button" className="text" title="Open the shot (Enter)" onClick={() => openShot(selection!)}>Open shot</button>}
               {selected.track !== 'FX' && <button type="button" className="icon" aria-label="Split" title="Split at the playhead (S)" onClick={split}><Icon name="split" /></button>}
               <button type="button" className="icon" aria-label="Delete" title="Delete" onClick={remove}><Icon name="remove" /></button>
               <button type="button" className="icon" aria-label="Settings" title="Settings of this clip" aria-expanded={settings} onClick={() => setSettings(!settings)}><Icon name="settings" /></button>

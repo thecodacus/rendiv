@@ -11,6 +11,7 @@ if (typeof window !== 'undefined') {
     unobserve() {}
     disconnect() {}
   });
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
   HTMLMediaElement.prototype.pause = () => {};
   HTMLMediaElement.prototype.play = () => Promise.resolve();
   HTMLMediaElement.prototype.load = () => {};

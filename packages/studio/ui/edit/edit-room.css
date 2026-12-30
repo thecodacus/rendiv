@@ -46,7 +46,7 @@
 .er-view { background: var(--studio-well); }
 .er-menu, .er-message, .er-file, .er-ghost, .er-timeline .bubble { box-shadow: var(--studio-lift); }
 
-.er-top, .er-library, .er-settings, .er-bar, .er-timeline, .er-file, .er-rooms {
+.er-top, .er-library, .er-settings, .er-bar, .er-timeline, .er-file, .er-rooms, .sr-list, .sr-panel {
   & button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
   & button:disabled { opacity: 0.3; cursor: default; }
   & input { font: inherit; color: inherit; }

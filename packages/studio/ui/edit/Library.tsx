@@ -105,7 +105,7 @@ const ItemPicture: React.FC<{ item: LibraryItem; shots: EditShots; config: Compo
 };
 
 /** Pictures cost work, so a long list only takes those that are scrolled into view. */
-const WhenVisible: React.FC<{ children: () => React.ReactNode }> = ({ children }) => {
+export const WhenVisible: React.FC<{ children: () => React.ReactNode }> = ({ children }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {

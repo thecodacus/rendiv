@@ -6,6 +6,7 @@ import {
   CompositionContext,
   getPendingHoldCount,
   RendivEnvironmentContext,
+  SequenceContext,
   TimelineContext,
   type CompositionConfig,
   type EditShot,
@@ -45,7 +46,7 @@ document.addEventListener('rendiv:edit-retry', () => {
 });
 
 export function shotPicture(request: ShotPictureRequest): Promise<Node> {
-  const key = JSON.stringify([request.name, request.props, request.frame]);
+  const key = JSON.stringify([request.name, request.shot.defaultProps, request.props, request.frame]);
   let picture = pictures.get(key);
   if (!picture) {
     picture = queue.then(async () => {
@@ -86,11 +87,18 @@ function pageStyles(): CSSStyleSheet {
   return sheet;
 }
 
+/** Sequences inside a picture have this one as their outermost parent, which keeps them out of the list of layers. */
+export const PICTURE_SEQUENCE = 'picture';
+
 class Quiet extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render() { return this.state.failed ? null : this.props.children; }
 }
+
+const InPicture: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <SequenceContext.Provider value={{ ...React.useContext(SequenceContext), id: PICTURE_SEQUENCE }}>{children}</SequenceContext.Provider>
+);
 
 async function draw({ name, shot, props, frame, config }: ShotPictureRequest): Promise<Node> {
   const host = document.createElement('div');
@@ -108,7 +116,7 @@ async function draw({ name, shot, props, frame, config }: ShotPictureRequest): P
       <RendivEnvironmentContext.Provider value={{ environment: 'player' }}>
         <CompositionContext.Provider value={config}>
           <TimelineContext.Provider value={{ frame, playing: false, playingRef: { current: false } }}>
-            <Quiet><CanvasElement id={name}><Shot {...props} /></CanvasElement></Quiet>
+            <InPicture><Quiet><CanvasElement id={name}><Shot {...shot.defaultProps} {...props} /></CanvasElement></Quiet></InPicture>
           </TimelineContext.Provider>
         </CompositionContext.Provider>
       </RendivEnvironmentContext.Provider>,
