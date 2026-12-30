@@ -27,10 +27,12 @@ createStudioApp(document.getElementById('root'));
  */
 export function generateStudioGlobals(
   relativeEntryPoint: string,
+  projectName: string,
   workspaceDir?: string,
 ): string {
   const lines = [
     `window.__RENDIV_STUDIO_ENTRY__ = ${JSON.stringify(relativeEntryPoint)};`,
+    `window.__RENDIV_PROJECT__ = ${JSON.stringify(projectName)};`,
   ];
   if (workspaceDir) {
     lines.push(`window.__RENDIV_WORKSPACE_DIR__ = ${JSON.stringify(workspaceDir)};`);

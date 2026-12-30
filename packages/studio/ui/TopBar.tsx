@@ -14,6 +14,8 @@ interface TopBarProps {
   /** When set, shows a "Back to projects" button. */
   workspaceDir?: string;
   onBackToWorkspace?: () => void;
+  /** The switch between the rooms, in a project with an edit. */
+  rooms?: React.ReactNode;
 }
 
 const RenderIcon: React.FC = () => (
@@ -35,7 +37,7 @@ const BackIcon: React.FC = () => (
   </svg>
 );
 
-export const TopBar: React.FC<TopBarProps> = React.memo(({ composition, entryPoint, onRender, queueCount, panelOpen, onTogglePanel, workspaceDir, onBackToWorkspace }) => {
+export const TopBar: React.FC<TopBarProps> = React.memo(({ composition, entryPoint, onRender, queueCount, panelOpen, onTogglePanel, workspaceDir, onBackToWorkspace, rooms }) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyCommand = useCallback(() => {
@@ -72,9 +74,11 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({ composition, entryPoi
         <img src={logoUrl} alt="Rendiv" width="120" height="28" />
       </div>
 
-      <span style={topBarStyles.compositionName}>
-        {composition ? composition.id : 'No composition selected'}
-      </span>
+      {rooms || (
+        <span style={topBarStyles.compositionName}>
+          {composition ? composition.id : 'No composition selected'}
+        </span>
+      )}
 
       <div style={topBarStyles.actions}>
         <button

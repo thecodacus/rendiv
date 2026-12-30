@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   getRootComponent,
@@ -19,7 +19,9 @@ import { TimelineEditor } from './TimelineEditor';
 import { RenderQueue, type RenderJob } from './RenderQueue';
 import { RenderSettingsModal, type RenderSettings } from './RenderSettingsModal';
 import { Terminal } from './Terminal';
-import { useEdits } from './edit/use-edits';
+import { EditRoom, recallMemory } from './edit/EditRoom';
+import { Rooms } from './edit/Rooms';
+import { getEditInfo, useEditFiles, useEditInfo } from './edit/use-edits';
 import { layoutStyles, scrollbarCSS, colors, fonts, tabToggleStyles } from './styles';
 
 // --- Error Boundary ---
@@ -103,6 +105,8 @@ class ErrorBoundary extends React.Component<
 const ENTRY_POINT = (window as unknown as Record<string, unknown>).__RENDIV_STUDIO_ENTRY__ as string ?? 'src/index.tsx';
 // When set, Studio was launched from a workspace and can navigate back
 const WORKSPACE_DIR = (window as unknown as Record<string, unknown>).__RENDIV_WORKSPACE_DIR__ as string | undefined;
+
+const PROJECT_NAME = (window as unknown as Record<string, unknown>).__RENDIV_PROJECT__ as string ?? '';
 
 const ViewToggle: React.FC<{ view: 'editor' | 'tree'; onChange: (v: 'editor' | 'tree') => void }> = ({ view, onChange }) => (
   <div style={tabToggleStyles.container}>
@@ -334,7 +338,7 @@ const StudioApp: React.FC = () => {
   }, []);
 
   // The edit, if the project has one. Also re-renders Root, so a composition's length follows its edit.
-  useEdits();
+  const { files: editFiles } = useEditFiles();
 
   // Media info registry: reads from __RENDIV_MEDIA_INFO__ + listens for sync events
   useEffect(() => {
@@ -457,6 +461,39 @@ const StudioApp: React.FC = () => {
   }, [selectedId]);
 
   const selectedComposition = compositions.find((c) => c.id === selectedId) ?? null;
+
+  // --- Shots room and Edit room ---
+
+  // The composition that plays an edit has a room of its own. Which one it is shows as soon as it is on screen,
+  // and is remembered so the way back from a shot leads there.
+  const editInfo = useEditInfo();
+  const [editId, setEditId] = useState(() => localStorage.getItem('rendiv-studio:edit'));
+  const [memory] = useState(() => recallMemory(PROJECT_NAME));
+  const editRoomMemory = useRef(memory);
+  const lastShotId = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (getEditInfo() && selectedId) {
+      setEditId(selectedId);
+      localStorage.setItem('rendiv-studio:edit', selectedId);
+    }
+  }, [editInfo, selectedId]);
+  const handleNoEdit = useCallback(() => {
+    setEditId(null);
+    localStorage.removeItem('rendiv-studio:edit');
+  }, []);
+  const inEditRoom = !viewingAsset && selectedComposition !== null && selectedId === editId;
+  if (selectedId && selectedId !== editId) lastShotId.current = selectedId;
+
+  const compositionNames = compositions.map((c) => c.id).join('\n');
+  const shotNames = useMemo(
+    () => new Set(compositionNames.split('\n').filter((id) => id && id !== editId)),
+    [compositionNames, editId],
+  );
+  const handleShots = useCallback((name?: string) => {
+    const last = lastShotId.current;
+    setSelectedId(name ?? (last && shotNames.has(last) ? last : [...shotNames][0]));
+  }, [shotNames]);
+  const hasRooms = editFiles.size > 0 && editId !== null && compositions.some((c) => c.id === editId);
 
   // Stable callback for sidebar selection (avoids re-creating on every render)
   const handleSidebarSelect = useCallback((id: string) => {
@@ -587,7 +624,7 @@ const StudioApp: React.FC = () => {
   return (
     <div style={layoutStyles.root}>
       <style dangerouslySetInnerHTML={{ __html: scrollbarCSS }} />
-      <TopBar
+      {!inEditRoom && <TopBar
         composition={selectedComposition}
         entryPoint={ENTRY_POINT}
         onRender={handleOpenRenderModal}
@@ -596,18 +633,36 @@ const StudioApp: React.FC = () => {
         onTogglePanel={handleTogglePanel}
         workspaceDir={WORKSPACE_DIR}
         onBackToWorkspace={handleBackToWorkspace}
-      />
+        rooms={hasRooms && <Rooms room="shots" onChange={(room) => { if (room === 'edit') handleSidebarSelect(editId); }} />}
+      />}
 
       <div style={layoutStyles.body}>
-        <Sidebar
+        {!inEditRoom && <Sidebar
           compositions={compositions}
           selectedId={selectedId}
           onSelect={handleSidebarSelect}
           selectedAssetPath={viewingAsset?.path ?? null}
           onAssetSelect={setViewingAsset}
-        />
+        />}
 
-        {viewingAsset ? (
+        {inEditRoom ? (
+          <ErrorBoundary fallbackLabel="Edit">
+            <EditRoom
+              composition={selectedComposition}
+              inputProps={inputProps}
+              projectName={PROJECT_NAME}
+              memory={editRoomMemory}
+              active={!showRenderModal}
+              queueCount={queueCount}
+              openable={shotNames}
+              onShots={shotNames.size > 0 ? handleShots : undefined}
+              onExport={handleOpenRenderModal}
+              onTogglePanel={handleTogglePanel}
+              onBackToWorkspace={WORKSPACE_DIR ? handleBackToWorkspace : undefined}
+              onNoEdit={handleNoEdit}
+            />
+          </ErrorBoundary>
+        ) : viewingAsset ? (
           <AssetPreview
             asset={viewingAsset}
             onClose={() => setViewingAsset(null)}
@@ -636,7 +691,7 @@ const StudioApp: React.FC = () => {
 
         {/* Right panel — tabbed: Queue / Agent */}
         {rightPanel !== null && (
-          <div style={{ ...rightPanelStyle, width: rightPanelWidth, minWidth: 280 }}>
+          <div className={inEditRoom ? 'er-side-panel' : undefined} style={{ ...rightPanelStyle, width: rightPanelWidth, minWidth: 280 }}>
             <div
               style={panelResizeHandleStyle}
               onMouseDown={handlePanelResizeMouseDown}
@@ -699,7 +754,7 @@ const StudioApp: React.FC = () => {
       </div>
 
       {/* Timeline — full-width resizable row (hidden when previewing an asset) */}
-      {selectedComposition && !viewingAsset && (
+      {selectedComposition && !viewingAsset && !inEditRoom && (
         <div style={{ ...layoutStyles.timeline, height: timelineHeight }}>
           <div
             style={layoutStyles.timelineResizeHandle}

@@ -9,8 +9,13 @@ interface Hot {
   off: (event: string, callback: (data: { file: string; text: string }) => void) => void;
 }
 
-/** The state of the edit. Loads the edit files and listens for changes made outside the Studio. */
+/** The state of the edit. */
 export function useEdits(): EditState {
+  return useSyncExternalStore(editStore.subscribe, editStore.getState);
+}
+
+/** Loads the edit files and listens for changes made outside the Studio. Once per page, in the Studio's shell. */
+export function useEditFiles(): EditState {
   useEffect(() => {
     void editStore.load();
     const hot = (import.meta as unknown as { hot?: Hot }).hot;
@@ -24,7 +29,7 @@ export function useEdits(): EditState {
       hot.off('vite:afterUpdate', onUpdate);
     };
   }, []);
-  return useSyncExternalStore(editStore.subscribe, editStore.getState);
+  return useEdits();
 }
 
 export function getEditInfo(): EditInfo | undefined {
