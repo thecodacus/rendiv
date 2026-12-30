@@ -102,12 +102,14 @@ export class EditStore {
   }
 
   /** One finished action of the user: shown, saved, and one step for undo. */
-  change(next: EditData): void {
+  change(...changed: EditData[]): void {
     const edits = this.real();
     const { past } = this.state;
-    if (edits.get(next.section) === next) return this.endPreview();
+    if (changed.every((next) => edits.get(next.section) === next)) return this.endPreview();
     this.before = null;
-    this.set({ edits: new Map(edits).set(next.section, next), past: [...past, edits], future: [] });
+    const all = new Map(edits);
+    for (const next of changed) all.set(next.section, next);
+    this.set({ edits: all, past: [...past, edits], future: [] });
     this.save();
   }
 

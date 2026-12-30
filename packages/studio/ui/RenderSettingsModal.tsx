@@ -1,6 +1,6 @@
-import React, { useState, useCallback, useEffect, useRef, type CSSProperties } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import type { CompositionEntry } from '@rendiv/core';
-import { colors, fonts, buttonStyles, inputStyles, panelStyles, sectionLabelStyle } from './styles';
+import './export-dialog.css';
 
 export interface RenderSettings {
   renderType: 'video' | 'still';
@@ -80,7 +80,7 @@ export const RenderSettingsModal: React.FC<RenderSettingsModalProps> = React.mem
   const [gl, setGl] = useState<'swiftshader' | 'egl' | 'angle'>('angle');
   const [profiling, setProfiling] = useState(true);
   const [frame, setFrame] = useState(isStillComposition ? 0 : currentPlayheadFrame);
-  const modalRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
 
   const isStill = renderType === 'still';
 
@@ -128,7 +128,8 @@ export const RenderSettingsModal: React.FC<RenderSettingsModalProps> = React.mem
     if (e.target === e.currentTarget) onClose();
   }, [onClose]);
 
-  const handleSubmit = useCallback(() => {
+  const handleSubmit = useCallback((e: React.FormEvent) => {
+    e.preventDefault();
     onSubmit({
       renderType,
       codec,
@@ -145,312 +146,53 @@ export const RenderSettingsModal: React.FC<RenderSettingsModalProps> = React.mem
     });
   }, [renderType, codec, outputPath, crf, concurrency, imageFormat, jpegQuality, encodingPreset, videoEncoder, gl, profiling, frame, onSubmit]);
 
+  const number = (value: number, set: (n: number) => void, low: number, high: number, hint: string) => (
+    <span>
+      <small>{hint}</small>
+      <input type="number" min={low} max={high} value={value} onChange={(e) => set(Math.min(high, Math.max(low, Number(e.target.value))))} />
+    </span>
+  );
+  const select = <T extends string>(value: T, set: (value: T) => void, options: Array<{ value: T; label: string }>) => (
+    <select value={value} onChange={(e) => set(e.target.value as T)}>
+      {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+
   return (
-    <div style={backdropStyle} onClick={handleBackdropClick}>
-      <div ref={modalRef} style={modalStyle}>
-        <div style={headerStyle}>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Render Settings</span>
-          <span style={{ fontSize: 12, color: colors.textSecondary, fontFamily: fonts.mono }}>
-            {composition.id}
-          </span>
+    <div className="export-backdrop" onClick={handleBackdropClick}>
+      <form className="export-dialog" role="dialog" aria-label="Export" onSubmit={handleSubmit}>
+        <div className="head">
+          <b>Export</b>
+          <span>{composition.id}</span>
         </div>
+        <div className="rows">
+          <label>What{select(renderType, handleRenderTypeChange, [{ value: 'video', label: 'Video' }, { value: 'still', label: 'One frame' }])}</label>
+          {isStill
+            ? <label>Frame{number(frame, setFrame, 0, composition.durationInFrames - 1, `0 to ${composition.durationInFrames - 1}`)}</label>
+            : <label>Format{select(codec, handleCodecChange, codecOptions)}</label>}
+          <label>File<input type="text" className="file" value={outputPath} onChange={(e) => setOutputPath(e.target.value)} /></label>
 
-        <div style={bodyStyle}>
-          {/* Render Type Toggle */}
-          <div style={sectionStyle}>
-            <span style={sectionLabelStyle}>Render Type</span>
-            <div style={{ display: 'flex', gap: 0, borderRadius: 6, overflow: 'hidden', border: `1px solid ${colors.border}` }}>
-              <button
-                type="button"
-                onClick={() => handleRenderTypeChange('video')}
-                style={{
-                  ...toggleButtonStyle,
-                  ...(renderType === 'video' ? toggleActiveStyle : {}),
-                }}
-              >
-                Video
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRenderTypeChange('still')}
-                style={{
-                  ...toggleButtonStyle,
-                  ...(renderType === 'still' ? toggleActiveStyle : {}),
-                }}
-              >
-                Still Frame
-              </button>
-            </div>
-          </div>
-
-          {/* Still Frame Number */}
-          {isStill && (
-            <div style={sectionStyle}>
-              <span style={sectionLabelStyle}>Frame</span>
-              <div style={fieldRowStyle}>
-                <label style={labelStyle}>Frame Number</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={composition.durationInFrames - 1}
-                  value={frame}
-                  onChange={e => setFrame(Math.max(0, Math.min(composition.durationInFrames - 1, Number(e.target.value))))}
-                  style={{ ...inputStyles.text, width: 80, fontSize: 12, textAlign: 'center' }}
-                />
-                <span style={{ fontSize: 11, color: colors.textSecondary }}>
-                  0 – {composition.durationInFrames - 1}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Output Section */}
-          <div style={sectionStyle}>
-            <span style={sectionLabelStyle}>Output</span>
-            {!isStill && (
-              <div style={fieldRowStyle}>
-                <label style={labelStyle}>Codec</label>
-                <select
-                  value={codec}
-                  onChange={e => handleCodecChange(e.target.value as 'mp4' | 'webm')}
-                  style={selectStyle}
-                >
-                  {codecOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
-            )}
-            <div style={fieldRowStyle}>
-              <label style={labelStyle}>Output Path</label>
-              <input
-                type="text"
-                value={outputPath}
-                onChange={e => setOutputPath(e.target.value)}
-                style={{ ...inputStyles.text, flex: 1, fontSize: 12 }}
-              />
-            </div>
-            <div style={fieldRowStyle}>
-              <label style={labelStyle}>Image Format</label>
-              <select
-                value={imageFormat}
-                onChange={e => handleImageFormatChange(e.target.value as 'png' | 'jpeg')}
-                style={selectStyle}
-              >
-                {imageFormatOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-            {imageFormat === 'jpeg' && (
-              <div style={fieldRowStyle}>
-                <label style={labelStyle}>JPEG Quality</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={jpegQuality}
-                  onChange={e => setJpegQuality(Math.max(1, Math.min(100, Number(e.target.value))))}
-                  style={{ ...inputStyles.text, width: 64, fontSize: 12, textAlign: 'center' }}
-                />
-                <span style={{ fontSize: 11, color: colors.textSecondary }}>1 (worst) – 100 (best)</span>
-              </div>
-            )}
-          </div>
-
-          {/* Quality & Encoding — video only */}
-          {!isStill && (
+          <button type="button" className="more" aria-expanded={more} onClick={() => setMore(!more)}>More settings</button>
+          {more && (
             <>
-              <div style={sectionStyle}>
-                <span style={sectionLabelStyle}>Quality</span>
-                <div style={fieldRowStyle}>
-                  <label style={labelStyle}>CRF</label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={51}
-                    value={crf}
-                    onChange={e => setCrf(Number(e.target.value))}
-                    style={{ ...inputStyles.text, width: 64, fontSize: 12, textAlign: 'center' }}
-                  />
-                  <span style={{ fontSize: 11, color: colors.textSecondary }}>0 (best) – 51 (worst)</span>
-                </div>
-              </div>
-
-              <div style={sectionStyle}>
-                <span style={sectionLabelStyle}>Encoding</span>
-                <div style={fieldRowStyle}>
-                  <label style={labelStyle}>Video Encoder</label>
-                  <select
-                    value={videoEncoder}
-                    onChange={e => setVideoEncoder(e.target.value)}
-                    style={selectStyle}
-                  >
-                    {encoderOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </div>
-                <div style={fieldRowStyle}>
-                  <label style={labelStyle}>Preset</label>
-                  <select
-                    value={encodingPreset}
-                    onChange={e => setEncodingPreset(e.target.value)}
-                    style={selectStyle}
-                  >
-                    {presetOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
-                </div>
-              </div>
+              {!isStill && <label>Quality{number(crf, setCrf, 0, 51, '0 is best, 51 worst')}</label>}
+              <label>Frames as{select(imageFormat, handleImageFormatChange, imageFormatOptions)}</label>
+              {imageFormat === 'jpeg' && <label>JPEG quality{number(jpegQuality, setJpegQuality, 1, 100, '100 is best')}</label>}
+              {!isStill && <label>Encoder{select(videoEncoder, setVideoEncoder, encoderOptions)}</label>}
+              {!isStill && <label>Encoder preset{select(encodingPreset, setEncodingPreset, presetOptions)}</label>}
+              {!isStill && <label>Frames at once{number(concurrency, setConcurrency, 1, 16, 'browser tabs')}</label>}
+              <label>Graphics{select(gl, setGl, glOptions)}</label>
+              {!isStill && <label>Time each frame<input type="checkbox" checked={profiling} onChange={(e) => setProfiling(e.target.checked)} /></label>}
             </>
           )}
-
-          {/* Performance Section */}
-          <div style={sectionStyle}>
-            <span style={sectionLabelStyle}>Performance</span>
-            {!isStill && (
-              <div style={fieldRowStyle}>
-                <label style={labelStyle}>Concurrency</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={16}
-                  value={concurrency}
-                  onChange={e => setConcurrency(Math.max(1, Number(e.target.value)))}
-                  style={{ ...inputStyles.text, width: 64, fontSize: 12, textAlign: 'center' }}
-                />
-                <span style={{ fontSize: 11, color: colors.textSecondary }}>parallel browser tabs</span>
-              </div>
-            )}
-            <div style={fieldRowStyle}>
-              <label style={labelStyle}>GL Renderer</label>
-              <select
-                value={gl}
-                onChange={e => setGl(e.target.value as 'swiftshader' | 'egl' | 'angle')}
-                style={selectStyle}
-              >
-                {glOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-            {!isStill && (
-              <div style={fieldRowStyle}>
-                <label style={labelStyle}>Profiling</label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={profiling}
-                    onChange={e => setProfiling(e.target.checked)}
-                    style={{ margin: 0 }}
-                  />
-                  <span style={{ fontSize: 12, color: colors.textSecondary }}>
-                    Show per-frame timing breakdown
-                  </span>
-                </label>
-              </div>
-            )}
-          </div>
         </div>
-
-        <div style={footerStyle}>
-          <button type="button" style={buttonStyles.secondary} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" style={buttonStyles.primary} onClick={handleSubmit}>
-            {isStill ? 'Render Still' : 'Start Render'}
-          </button>
+        <div className="foot">
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="submit" className="go">Export</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 });
 
 RenderSettingsModal.displayName = 'RenderSettingsModal';
-
-// --- Styles ---
-
-const backdropStyle: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 200,
-  backgroundColor: 'rgba(0, 0, 0, 0.6)',
-  backdropFilter: 'blur(4px)',
-  WebkitBackdropFilter: 'blur(4px)' as unknown as string,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-};
-
-const modalStyle: CSSProperties = {
-  ...panelStyles.card,
-  width: 480,
-  maxWidth: '90vw',
-  maxHeight: '85vh',
-  display: 'flex',
-  flexDirection: 'column',
-  overflow: 'hidden',
-};
-
-const headerStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  padding: '16px 20px',
-  borderBottom: `1px solid ${colors.border}`,
-  color: colors.textPrimary,
-  fontFamily: fonts.sans,
-};
-
-const bodyStyle: CSSProperties = {
-  padding: '12px 20px',
-  overflowY: 'auto',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 16,
-};
-
-const footerStyle: CSSProperties = {
-  display: 'flex',
-  justifyContent: 'flex-end',
-  gap: 8,
-  padding: '12px 20px',
-  borderTop: `1px solid ${colors.border}`,
-};
-
-const sectionStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
-};
-
-const fieldRowStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-};
-
-const labelStyle: CSSProperties = {
-  fontSize: 12,
-  color: colors.textSecondary,
-  fontFamily: fonts.sans,
-  width: 100,
-  flexShrink: 0,
-};
-
-const selectStyle: CSSProperties = {
-  ...inputStyles.text,
-  fontSize: 12,
-  padding: '6px 10px',
-  flex: 1,
-  appearance: 'auto' as CSSProperties['appearance'],
-};
-
-const toggleButtonStyle: CSSProperties = {
-  flex: 1,
-  padding: '6px 12px',
-  fontSize: 12,
-  fontWeight: 500,
-  border: 'none',
-  cursor: 'pointer',
-  backgroundColor: colors.surfaceHover,
-  color: colors.textSecondary,
-  fontFamily: fonts.sans,
-};
-
-const toggleActiveStyle: CSSProperties = {
-  backgroundColor: colors.accent,
-  color: '#ffffff',
-};

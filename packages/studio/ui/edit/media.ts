@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { loadWords as readWords } from '@rendiv/core';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 const VIDEO = /\.(mp4|webm|mov|m4v|mkv)$/i;
@@ -33,23 +34,8 @@ export const loadDuration = once((file) => new Promise<number>((resolve, reject)
   media.src = fileUrl(file);
 }));
 
-export interface Word {
-  text: string;
-  /** Seconds in the voice file. */
-  start: number;
-  end: number;
-}
-
 /** The words of a Whisper transcript. */
-export const loadWords = once(async (file): Promise<Word[]> => {
-  const response = await fetch(fileUrl(file));
-  if (!response.ok) throw new Error(`${file} was not found`);
-  const data = await response.json() as { segments?: { words?: RawWord[] }[]; words?: RawWord[] };
-  const words = data.words ?? (data.segments ?? []).flatMap((segment) => segment.words ?? []);
-  return words.map(({ word, start, end }) => ({ text: word.trim(), start, end }));
-});
-
-interface RawWord { word: string; start: number; end: number }
+export const loadWords = once(readWords);
 
 /** What the loads for all `keys` have given so far. */
 export function useLoaded<T>(load: (key: string) => Promise<T>, keys: string[]): ReadonlyMap<string, T> {

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CompositionConfig, EditClip, EditData, EditShots, EditTrackName } from '@rendiv/core';
+import { TRANSITION_FRAMES, type CompositionConfig, type EditClip, type EditData, type EditShots, type EditTrackName, type EditWord } from '@rendiv/core';
 import type { EditStore } from './edit-store';
 import { TRACKS } from './format';
-import { kindOf, type Word } from './media';
+import { kindOf } from './media';
 import * as op from './operations';
 import { Picture } from './Picture';
 import {
@@ -47,7 +47,7 @@ export interface EditTimelineProps {
   snapping: boolean;
   closeGaps: boolean;
   durations: ReadonlyMap<string, number>;
-  words: ReadonlyMap<string, Word[]>;
+  words: ReadonlyMap<string, EditWord[]>;
   /** Shows only this clip's track and the voice, to look at and not to cut. Other clips open with a click. */
   strip?: { section: string; id: string; track: EditTrackName };
   onOpenShot: (clip: Selection) => void;
@@ -331,7 +331,7 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
         return [
           <div key={key} {...common} className={`voice${selected}`}>
             {seconds !== undefined && (
-              <Wave file={clip.file!} width={w} from={skip / fps / seconds} to={(skip + clip.len * (clip.speed ?? 1)) / fps / seconds} />
+              <Wave file={clip.file!} width={w} fadeIn={(clip.fadeIn ?? 0) / clip.len} fadeOut={(clip.fadeOut ?? 0) / clip.len} from={skip / fps / seconds} to={(skip + clip.len * (clip.speed ?? 1)) / fps / seconds} />
             )}
             {edges}
           </div>,
@@ -351,6 +351,8 @@ export const EditTimeline: React.FC<EditTimelineProps> = React.memo((props) => {
           {needed < clip.len && (
             <u style={{ width: `${(1 - needed / clip.len) * 100}%` }} title="The shot has ended here. Its last frame stays." />
           )}
+          {clip.enter && <i style={{ width: TRANSITION_FRAMES * px }} />}
+          {clip.fadeOut !== undefined && <i className="out" style={{ width: clip.fadeOut * px }} />}
           <span style={left < 0 ? { left: 7 - left } : undefined}>{labelOf(clip, room)}</span>
           {edges}
         </div>,

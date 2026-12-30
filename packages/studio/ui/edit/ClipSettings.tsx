@@ -23,7 +23,7 @@ export const ClipSettings: React.FC<ClipSettingsProps> = React.memo(({ selected,
     const longest = Math.max(1, Math.floor((source - (next.in ?? 0)) / (next.speed ?? 1)));
     onChange(op.changeClip(edit, clip.id, next.len > longest ? { ...patch, len: longest } : patch));
   };
-  const { in: skip = 0, speed = 1, scale = 100, x = 0, y = 0, opacity = 100, volume = 100 } = clip;
+  const { in: skip = 0, speed = 1, scale = 100, x = 0, y = 0, opacity = 100, volume = 100, enter = '', fadeIn = 0, fadeOut = 0 } = clip;
   const still = op.isStill(clip);
   const heard = clip.file !== undefined && !still && (track !== 'V1' && track !== 'V2' || kindOf(clip.file) === 'video');
 
@@ -39,13 +39,26 @@ export const ClipSettings: React.FC<ClipSettingsProps> = React.memo(({ selected,
           <Field name="Size" value={`${scale} %`} onEnter={([n]) => set({ scale: between(n, 1, 1000) })} />
           <Field name="Position" value={`${x}, ${y}`} onEnter={([a, b = 0]) => set({ x: a, y: b })} />
           <Field name="Opacity" value={`${opacity} %`} onEnter={([n]) => set({ opacity: between(n, 0, 100) })} />
+          <label>
+            Comes in with
+            <select value={enter} onChange={(e) => {
+              set({ enter: e.target.value || undefined });
+              e.target.blur();
+            }}>
+              {TRANSITIONS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select>
+          </label>
         </>
       )}
       {heard && <Field name="Volume" value={`${volume} %`} onEnter={([n]) => set({ volume: between(n, 0, 100) })} />}
+      {!op.isPicture(track) && <Field name="Fade in" value={`${fadeIn} f`} onEnter={([n]) => set({ fadeIn: between(Math.round(n), 0, clip.len) })} />}
+      <Field name="Fade out" value={`${fadeOut} f`} onEnter={([n]) => set({ fadeOut: between(Math.round(n), 0, clip.len) })} />
       {clip.with !== undefined && <p>Moves with {nameOf(op.findClip(edit, clip.with)!.clip)}.</p>}
     </div>
   );
 });
+
+const TRANSITIONS: [string, string][] = [['', 'Cut'], ['fade', 'Fade'], ['slide', 'Slide'], ['wipe', 'Wipe'], ['clock-wipe', 'Clock wipe']];
 
 const between = (n: number, low: number, high: number): number => Math.min(Math.max(n, low), high);
 

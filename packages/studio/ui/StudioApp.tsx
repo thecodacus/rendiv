@@ -15,7 +15,7 @@ import { RenderQueue, type RenderJob } from './RenderQueue';
 import { RenderSettingsModal, type RenderSettings } from './RenderSettingsModal';
 import { Terminal } from './Terminal';
 import { EditRoom, recallMemory } from './edit/EditRoom';
-import { getEditInfo, useEditFiles, useEditInfo } from './edit/use-edits';
+import { editStore, getEditInfo, useEditFiles, useEditInfo } from './edit/use-edits';
 import { placeSections, type Selection } from './edit/sections';
 import type { LayerStore } from './shots/Layers';
 import { baseName, shotClips } from './shots/shots';
@@ -441,9 +441,11 @@ const StudioApp: React.FC = () => {
     localStorage.setItem('rendiv-studio:right-panel', panel ?? '');
   }, []);
 
-  const handleAddRender = (settings: RenderSettings) => {
+  const handleAddRender = async (settings: RenderSettings) => {
     const { composition, props } = exporting!;
     setExporting(null);
+    // The export reads the edit from its files.
+    await editStore.saved();
     fetch('/__rendiv_api__/render/queue', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

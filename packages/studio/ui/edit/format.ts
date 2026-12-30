@@ -8,7 +8,8 @@ export function formatEdit(edit: EditData): string {
     const lines = edit.tracks[name].map((clip) => `      ${formatClip(clip)}`);
     return `    "${name}": [${lines.length ? `\n${lines.join(',\n')}\n    ` : ''}]`;
   });
-  return `{\n  "section": ${JSON.stringify(edit.section)},\n  "tracks": {\n${tracks.join(',\n')}\n  }\n}\n`;
+  const captions = edit.captions ? '  "captions": true,\n' : '';
+  return `{\n  "section": ${JSON.stringify(edit.section)},\n${captions}  "tracks": {\n${tracks.join(',\n')}\n  }\n}\n`;
 }
 
 function formatClip(clip: object): string {

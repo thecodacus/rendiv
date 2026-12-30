@@ -61,7 +61,7 @@
   & .icon { width: 32px; }
   & .text { padding: 0 10px; }
   & .icon:hover:not(:disabled), & .text:hover:not(:disabled) { background: var(--studio-raised); color: var(--studio-ink); }
-  & [aria-expanded='true'] { background: var(--studio-raised); color: var(--studio-ink); }
+  & [aria-expanded='true'], & .text[aria-pressed='true'] { background: var(--studio-raised); color: var(--studio-ink); }
 
   & .head { display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 12px; flex: none; }
   & .head b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -108,7 +108,7 @@
 .er-bar {
   grid-area: bar; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 12px;
   & > div { display: flex; align-items: center; gap: 2px; }
-  & > div:last-child { justify-content: flex-end; }
+  & > div:last-child { justify-content: flex-end; gap: 10px; }
   & .text .er-icon { width: 13px; height: 13px; }
   & .clip-buttons { display: flex; gap: 2px; margin-left: 10px; }
   & .play { color: var(--studio-ink); }
@@ -135,6 +135,9 @@
   & .clip.section { cursor: pointer; }
   & .picture { position: absolute; top: 0; overflow: hidden; background: #2a2f36; pointer-events: none; }
   & .clip > span { position: absolute; left: 7px; bottom: 0; font-size: 11px; line-height: 18px; white-space: nowrap; color: #bdbdbd; }
+  /* A cut-off corner: the clip comes in with a transition, or fades out. */
+  & .clip > i { position: absolute; left: 0; top: 0; bottom: 18px; min-width: 6px; max-width: 100%; background: linear-gradient(to bottom right, var(--studio-bg) 50%, transparent 50%); pointer-events: none; }
+  & .clip > i.out { left: auto; right: 0; background: linear-gradient(to bottom left, var(--studio-bg) 50%, transparent 50%); }
   & .clip > u { position: absolute; right: 0; top: 0; bottom: 18px; background: rgba(0, 0, 0, 0.45); }
   & .edge { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 3; }
   & .edge.right { left: auto; right: 0; }
@@ -197,7 +200,8 @@
   grid-area: settings; min-height: 0; padding: 6px 4px 0 0; overflow-y: auto;
   & label { display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 6px 0 12px; color: var(--studio-dim); }
   & input { width: 92px; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: var(--studio-ink); text-align: right; }
-  & input:hover, & input:focus { background: var(--studio-raised); }
+  & select { appearance: none; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: var(--studio-ink); font: inherit; text-align: right; text-align-last: right; cursor: pointer; }
+  & input:hover, & input:focus, & select:hover { background: var(--studio-raised); }
   & hr { height: 14px; border: 0; }
   & p { padding: 4px 12px; color: var(--studio-dim); }
 }

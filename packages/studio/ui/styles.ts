@@ -126,44 +126,6 @@ export const contextMenuStyles: Record<string, CSSProperties> = {
   },
 };
 
-/** Standard input field */
-export const inputStyles: Record<string, CSSProperties> = {
-  text: {
-    padding: '8px 12px',
-    fontSize: 13,
-    fontFamily: fonts.mono,
-    backgroundColor: colors.bg,
-    color: colors.textPrimary,
-    border: 'none',
-    borderRadius: 6,
-    outline: 'none',
-  },
-};
-
-/** Panel / card */
-export const panelStyles: Record<string, CSSProperties> = {
-  glass: {
-    backgroundColor: 'rgba(20, 20, 24, 0.7)',
-    backdropFilter: 'blur(8px)',
-    WebkitBackdropFilter: 'blur(8px)' as unknown as string,
-  },
-  card: {
-    background: '#2b2b2b',
-    borderRadius: 12,
-    boxShadow: '0 4px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.03)',
-  },
-};
-
-/** Section label (monospace, uppercase, letter-spaced) */
-export const sectionLabelStyle: CSSProperties = {
-  fontFamily: fonts.mono,
-  fontSize: 10,
-  letterSpacing: '0.15em',
-  textTransform: 'uppercase',
-  color: colors.textSecondary,
-  opacity: 0.6,
-};
-
 // ── Layout styles ───────────────────────────────────────────────────────
 
 export const layoutStyles: Record<string, CSSProperties> = {

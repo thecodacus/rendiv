@@ -1,6 +1,5 @@
-import type { EditClip, EditData, EditShots } from '@rendiv/core';
+import { placeWords as wordsOfClip, type EditClip, type EditData, type EditShots, type EditWord } from '@rendiv/core';
 import { TRACKS } from './format';
-import type { Word } from './media';
 import { endOf } from './operations';
 
 /** A section at its place in the whole video. */
@@ -45,16 +44,10 @@ export interface PlacedWord {
 }
 
 /** The spoken words at their place in the video, after all cuts in the voice. */
-export function placeWords(sections: PlacedSection[], words: ReadonlyMap<string, Word[]>, fps: number): PlacedWord[] {
-  return sections.flatMap(({ edit, start }) => edit.tracks.VO.flatMap((clip) => {
-    const { words: file, in: skip = 0, speed = 1 } = clip;
-    return (file === undefined ? [] : words.get(file) ?? []).flatMap((word, i) => {
-      const at = (word.start * fps - skip) / speed;
-      return at >= 0 && at < clip.len
-        ? [{ key: `${edit.section}/${clip.id}/${i}`, text: word.text, at: start + clip.at + Math.round(at) }]
-        : [];
-    });
-  }));
+export function placeWords(sections: PlacedSection[], words: ReadonlyMap<string, EditWord[]>, fps: number): PlacedWord[] {
+  return sections.flatMap(({ edit, start }) => edit.tracks.VO.flatMap((clip) =>
+    wordsOfClip(clip, clip.words === undefined ? [] : words.get(clip.words) ?? [], fps)
+      .map(({ index, text, at }) => ({ key: `${edit.section}/${clip.id}/${index}`, text, at: start + at }))));
 }
 
 /** Minutes, seconds and frames. */

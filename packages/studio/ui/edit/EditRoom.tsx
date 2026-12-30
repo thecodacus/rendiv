@@ -239,6 +239,8 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
   const remove = () => {
     if (selected) change(op.removeClip(selected.edit, selected.clip.id, closeGaps));
   };
+  const captions = sections.every(({ edit }) => edit.captions);
+  const toggleCaptions = () => change(...sections.map(({ edit: { captions: _, ...edit } }) => (captions ? edit : { ...edit, captions: true })));
   const openShot = useCallback((clip: Selection) => onShots?.({ clip }), [onShots]);
   const canOpen = onShots && selected?.clip.shot !== undefined;
   const cut = (direction: 1 | -1) => {
@@ -326,7 +328,7 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
       onMouseDown={(e) => {
         // The keyboard stays with the timeline: a clicked button does not take it, a field gives it back.
         const target = e.target as HTMLElement;
-        if (target.closest('input, textarea, pre')) return;
+        if (target.closest('input, select, textarea, pre')) return;
         if (target.closest('button')) e.preventDefault();
         (document.activeElement as HTMLElement | null)?.blur();
       }}
@@ -389,6 +391,7 @@ export const EditRoom: React.FC<EditRoomProps> = React.memo((props) => {
           <div className="time"><b ref={time} /> <span>{timecode(total, fps, false)}</span></div>
         </div>
         <div>
+          {words.size > 0 && <button type="button" className="text" aria-pressed={captions} title="Show the words of the voice on the picture" onClick={toggleCaptions}>Captions</button>}
           <input type="range" min="0" max="100" step="any" aria-label="Zoom" title="Zoom" value={Math.min(100, Math.max(0, zoomValue))} onChange={(e) => zoom(60 * (shown / 60) ** (1 - Number(e.target.value) / 100))} />
         </div>
       </div>

@@ -57,6 +57,10 @@ function cutStart(clip: EditClip, frames: number): EditClip {
 
 const cutEnd = (clip: EditClip, end: number): EditClip => trimmed({ ...clip, len: end - clip.at });
 
+/** Where a clip is cut in two, neither part gets a transition or fade there. */
+const firstPart = ({ fadeOut: _, ...clip }: EditClip, end: number): EditClip => cutEnd(clip, end);
+const secondPart = ({ enter: _, fadeIn: __, ...clip }: EditClip, frames: number, id: string): EditClip => ({ ...cutStart(clip, frames), id });
+
 /** Only a shot has a length of its own to follow. */
 const trimmed = (clip: EditClip): EditClip => (clip.shot === undefined ? clip : { ...clip, trimmed: true });
 
@@ -70,11 +74,10 @@ function overwrite(edit: EditData, id: string): EditData {
     const { clip } = entry;
     if (entry.track !== track || clip.id === id || clip.at >= endOf(top) || endOf(clip) <= top.at) return [entry];
     const parts: EditClip[] = [];
-    if (clip.at < top.at) parts.push(cutEnd(clip, top.at));
+    if (clip.at < top.at) parts.push(firstPart(clip, top.at));
     if (endOf(clip) > endOf(top)) {
-      const right = cutStart(clip, endOf(top) - clip.at);
+      const right = secondPart(clip, endOf(top) - clip.at, parts.length ? newId(result, track) : clip.id);
       if (parts.length) {
-        right.id = newId(result, track);
         // Reserve the id, in case another clip needs a new one too.
         result = build(result, [...all(result), { clip: right, track }]);
       }
@@ -147,9 +150,9 @@ export function splitClip(edit: EditData, id: string, frame: number): EditData {
   const found = findClip(edit, id);
   if (!found || frame <= found.clip.at || frame >= endOf(found.clip)) return edit;
   const { clip, track } = found;
-  const right = { ...cutStart(clip, frame - clip.at), id: newId(edit, track) };
+  const right = secondPart(clip, frame - clip.at, newId(edit, track));
   return build(edit, all(edit).flatMap((entry) => {
-    if (entry.clip.id === id) return [{ clip: cutEnd(clip, frame), track }, { clip: right, track }];
+    if (entry.clip.id === id) return [{ clip: firstPart(clip, frame), track }, { clip: right, track }];
     if (entry.clip.with === id && entry.clip.at >= frame) return [{ ...entry, clip: { ...entry.clip, with: right.id } }];
     return [entry];
   }));
@@ -170,7 +173,7 @@ export function addClip(edit: EditData, track: EditTrackName, clip: EditClip): E
 
 /** Changes settings of a clip. A setting at its default is left out of the file. */
 export function changeClip(edit: EditData, id: string, change: Partial<EditClip>): EditData {
-  const DEFAULTS: Partial<EditClip> = { in: 0, speed: 1, scale: 100, x: 0, y: 0, opacity: 100, volume: 100 };
+  const DEFAULTS: Partial<EditClip> = { in: 0, speed: 1, scale: 100, x: 0, y: 0, opacity: 100, volume: 100, enter: undefined, fadeIn: 0, fadeOut: 0 };
   const changed = mapClips(edit, (clip) => {
     if (clip.id !== id) return clip;
     const next = { ...clip, ...change };
@@ -195,9 +198,9 @@ export function makeRoom(edit: EditData, id: string, length: number): EditData {
     if (c.id === id) return [{ track, clip: { ...c, len: length } }];
     if (c.at >= cut) return [{ track, clip: { ...c, at: c.at + by } }];
     if (track === 'VO' && endOf(c) > cut) {
-      const right = { ...cutStart(c, cut - c.at), id: newId(ids, track), at: cut + by };
+      const right = { ...secondPart(c, cut - c.at, newId(ids, track)), at: cut + by };
       ids = build(ids, [...all(ids), { clip: right, track }]);
-      return [{ track, clip: cutEnd(c, cut) }, { track, clip: right }];
+      return [{ track, clip: firstPart(c, cut) }, { track, clip: right }];
     }
     return [{ track, clip: c }];
   }));

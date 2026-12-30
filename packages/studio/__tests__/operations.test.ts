@@ -114,6 +114,15 @@ describe('split', () => {
     expect(get(op.splitClip(op.changeClip(base, 'c01', { speed: 1.5 }), 'c01', 11), 'c04').in).toBe(17);
   });
 
+  it('leaves the way in to the left part and the way out to the right part', () => {
+    const edit = op.splitClip(op.changeClip(base, 'c02', { enter: 'fade', fadeOut: 8 }), 'c02', 110);
+    expect(get(edit, 'c02')).toMatchObject({ enter: 'fade' });
+    expect(get(edit, 'c02').fadeOut).toBeUndefined();
+    expect(get(edit, 'c04')).toMatchObject({ fadeOut: 8 });
+    expect(get(edit, 'c04').enter).toBeUndefined();
+    expect('enter' in get(op.changeClip(edit, 'c02', { enter: undefined }), 'c02')).toBe(false);
+  });
+
   it('does nothing at or outside the edges', () => {
     for (const frame of [99, 100, 150, 151]) expect(op.splitClip(base, 'c02', frame)).toBe(base);
     expect(op.splitClip(base, 'nope', 10)).toBe(base);

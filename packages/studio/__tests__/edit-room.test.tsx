@@ -16,7 +16,7 @@ const hook: EditData = {
   tracks: {
     V2: [],
     V1: [{ id: 'c01', shot: 'Scene', at: 0, len: 50 }, { id: 'c02', shot: 'Sky', at: 50, len: 30 }],
-    VO: [], FX: [{ id: 's01', file: 'pop.mp3', at: 50, len: 5, with: 'c02' }], MU: [],
+    VO: [{ id: 'v01', file: 'voice.mp3', at: 0, len: 60, words: 'voice.json' }], FX: [{ id: 's01', file: 'pop.mp3', at: 50, len: 5, with: 'c02' }], MU: [],
   },
 };
 const end: EditData = { section: 'End', tracks: { V2: [], V1: [{ id: 'c01', shot: 'Sky', at: 0, len: 20, trimmed: true }], VO: [], FX: [], MU: [] } };
@@ -50,6 +50,7 @@ beforeAll(async () => {
     if (url.endsWith('/render/queue')) return Response.json({ jobs: [] });
     if (url.endsWith('/assets/list')) return Response.json({ entries: [] });
     if (url.endsWith('/timeline/overrides')) return Response.json({ overrides: {} });
+    if (url === '/voice.json') return Response.json({ words: [{ word: ' Hello', start: 0, end: 0.5 }, { word: ' moon.', start: 0.5, end: 1 }] });
     if (!url.endsWith('/edits')) return Response.json({}, { status: 404 });
     if (init?.method !== 'PUT') return Response.json({ files: Object.entries(disk).map(([file, text]) => ({ file, text })) });
     const { file, text } = JSON.parse(init.body as string);
@@ -109,6 +110,62 @@ describe('the Edit room', () => {
     fireEvent.blur(size);
     await settle();
     expect(saved().tracks.V1[1]).toEqual({ ...hook.tracks.V1[1], scale: 80 });
+  });
+
+  it('switches captions on for the whole video, as one step', async () => {
+    await key('Home');
+    expect(root.querySelector('.picture-reset')!.textContent).not.toContain('Hello moon.');
+    await click(button('Captions'));
+    expect(button('Captions').getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.picture-reset')!.textContent).toContain('Hello moon.');
+    for (const file of Object.values(disk)) expect(JSON.parse(file).captions).toBe(true);
+    await click(button('Captions'));
+    expect(saved()).toEqual(hook);
+    await key('z', { metaKey: true });
+    await key('z', { metaKey: true });
+    expect((button('Undo') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('gives a picture a transition and a fade, and a sound two fades', async () => {
+    const field = (name: string) => [...root.querySelectorAll('.er-settings label')].find((l) => l.textContent!.startsWith(name))?.querySelector('input, select');
+    const type = async (name: string, value: string) => { fireEvent.change(field(name)!, { target: { value } }); fireEvent.blur(field(name)!); await settle(); };
+    await press('Hook/c02');
+    if (button('Settings').getAttribute('aria-expanded') === 'false') await click(button('Settings'));
+    await type('Comes in with', 'wipe');
+    await type('Fade out', '6');
+    expect(field('Fade in')).toBeUndefined();
+    expect(saved().tracks.V1[1]).toMatchObject({ enter: 'wipe', fadeOut: 6 });
+    await type('Comes in with', '');
+    expect(saved().tracks.V1[1]).not.toHaveProperty('enter');
+    await press('Hook/v01');
+    await type('Fade in', '9');
+    await type('Fade out', '500');
+    expect(field('Comes in with')).toBeUndefined();
+    expect(saved().tracks.VO[0]).toMatchObject({ fadeIn: 9, fadeOut: 60 });
+  });
+
+  it('exports what is on screen, after it is saved', async () => {
+    await press('Hook/c02');
+    let sent: Record<string, unknown> | undefined;
+    let onDisk = 0;
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') await new Promise((r) => setTimeout(r, 40));
+      if (url.endsWith('/render/queue') && init?.method === 'POST') {
+        sent = JSON.parse(init.body as string);
+        onDisk = saved().tracks.V1.length;
+      }
+      return answer(url, init);
+    });
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    await click(button('Export'));
+    const dialog = root.querySelector('.export-dialog')!;
+    expect([...dialog.querySelectorAll('label')].map((l) => l.firstChild!.textContent)).toEqual(['What', 'Format', 'File']);
+    fireEvent.submit(dialog);
+    await settle(150);
+    expect(sent).toMatchObject({ compositionId: 'Video', renderType: 'video', codec: 'mp4', outputPath: 'out/Video.mp4', crf: 18 });
+    expect(onDisk).toBe(1);
+    vi.stubGlobal('fetch', answer);
   });
 
   it('goes to another section, to a shot, and back to the same place', async () => {
