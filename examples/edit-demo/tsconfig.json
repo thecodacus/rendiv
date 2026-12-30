@@ -1,0 +1,9 @@
+{
+  "extends": "@rendiv/tsconfig/react-library.json",
+  "include": ["src"],
+  "compilerOptions": {
+    "rootDir": "src",
+    "noEmit": true,
+    "resolveJsonModule": true
+  }
+}

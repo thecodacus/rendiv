@@ -1,0 +1,128 @@
+{
+ "segments": [
+  {
+   "words": [
+    {
+     "word": "A",
+     "start": 0.2,
+     "end": 0.38
+    },
+    {
+     "word": "day",
+     "start": 0.45,
+     "end": 0.63
+    },
+    {
+     "word": "on",
+     "start": 0.7,
+     "end": 0.88
+    },
+    {
+     "word": "the",
+     "start": 0.95,
+     "end": 1.13
+    },
+    {
+     "word": "Moon",
+     "start": 1.2,
+     "end": 1.38
+    },
+    {
+     "word": "is",
+     "start": 1.45,
+     "end": 1.63
+    },
+    {
+     "word": "long.",
+     "start": 1.7,
+     "end": 1.88
+    },
+    {
+     "word": "Very",
+     "start": 2.43,
+     "end": 2.79
+    },
+    {
+     "word": "long.",
+     "start": 2.86,
+     "end": 3.04
+    },
+    {
+     "word": "From",
+     "start": 3.59,
+     "end": 3.77
+    },
+    {
+     "word": "one",
+     "start": 3.84,
+     "end": 4.02
+    },
+    {
+     "word": "sunrise",
+     "start": 4.09,
+     "end": 4.45
+    },
+    {
+     "word": "to",
+     "start": 4.52,
+     "end": 4.7
+    },
+    {
+     "word": "the",
+     "start": 4.77,
+     "end": 4.95
+    },
+    {
+     "word": "next,",
+     "start": 5.02,
+     "end": 5.2
+    },
+    {
+     "word": "it",
+     "start": 5.5,
+     "end": 5.68
+    },
+    {
+     "word": "takes",
+     "start": 5.75,
+     "end": 6.11
+    },
+    {
+     "word": "more",
+     "start": 6.18,
+     "end": 6.36
+    },
+    {
+     "word": "than",
+     "start": 6.43,
+     "end": 6.61
+    },
+    {
+     "word": "twenty",
+     "start": 6.68,
+     "end": 7.04
+    },
+    {
+     "word": "nine",
+     "start": 7.11,
+     "end": 7.29
+    },
+    {
+     "word": "of",
+     "start": 7.36,
+     "end": 7.54
+    },
+    {
+     "word": "our",
+     "start": 7.61,
+     "end": 7.79
+    },
+    {
+     "word": "days.",
+     "start": 7.86,
+     "end": 8.04
+    }
+   ]
+  }
+ ]
+}
