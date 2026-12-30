@@ -17,6 +17,9 @@ const ANOTHER = 'Try it another way, as a new take';
 /** What was typed and not sent yet, by shot. */
 const drafts = new Map<string, string>();
 
+/** File names and code come between backticks. */
+const withCode = (text: string): React.ReactNode => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+
 /** The agent, in a conversation about one shot. */
 export const AskPanel: React.FC<AskPanelProps> = ({ shot, brief, takes, context }) => {
   const { chats, busy, questions } = useAgent();
@@ -58,7 +61,7 @@ export const AskPanel: React.FC<AskPanelProps> = ({ shot, brief, takes, context 
           : (
             <div key={i} className="it">
               {message.steps?.map((step, n) => <span key={n}>{step}</span>)}
-              {message.text && <p role={message.failed ? 'alert' : undefined}>{message.text}</p>}
+              {message.text && <p role={message.failed ? 'alert' : undefined}>{withCode(message.text)}</p>}
               {busy === shot && i === chat.length - 1 && !question && <span className="working">Working</span>}
             </div>
           )))}
