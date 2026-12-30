@@ -2,8 +2,12 @@ import React from 'react';
 import { Fill, spring, useCompositionConfig, useFrame } from '@rendiv/core';
 import { FONT, SUN } from './Space';
 
-/** A small label for the overlay track. */
-export const Note: React.FC<{ text?: string }> = ({ text = 'More precisely: 29.5' }) => {
+/** A small label that slides in, to lay over another shot. */
+export const defaultProps = { text: 'More precisely: 29.5' };
+
+export const durationInFrames = 45;
+
+export const Note: React.FC<typeof defaultProps> = ({ text }) => {
   const { fps } = useCompositionConfig();
   const x = spring({ frame: useFrame(), fps, config: { damping: 18 } });
   return (

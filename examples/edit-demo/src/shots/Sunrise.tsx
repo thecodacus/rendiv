@@ -2,6 +2,9 @@ import React from 'react';
 import { interpolate, useFrame } from '@rendiv/core';
 import { Space, SUN } from './Space';
 
+/** The Sun creeps up over the grey ground of the Moon. */
+export const durationInFrames = 57;
+
 export const Sunrise: React.FC = () => {
   const frame = useFrame();
   const y = interpolate(frame, [0, 56], [900, 480], { extrapolateRight: 'clamp' });

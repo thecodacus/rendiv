@@ -2,6 +2,9 @@ import React from 'react';
 import { interpolate, useFrame } from '@rendiv/core';
 import { INK, Moon, Space } from './Space';
 
+/** The same side of the Moon, coming a little closer. */
+export const durationInFrames = 63;
+
 export const SameSide: React.FC = () => {
   const frame = useFrame();
   return (

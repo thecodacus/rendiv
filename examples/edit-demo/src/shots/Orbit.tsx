@@ -2,6 +2,9 @@ import React from 'react';
 import { useFrame } from '@rendiv/core';
 import { Moon, Space } from './Space';
 
+/** The Moon goes around the Earth, once in this shot. */
+export const durationInFrames = 123;
+
 export const Orbit: React.FC = () => {
   const angle = useFrame() * 3 - 60;
   const a = (angle * Math.PI) / 180;

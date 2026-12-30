@@ -2,6 +2,9 @@ import React from 'react';
 import { interpolate, spring, useCompositionConfig, useFrame } from '@rendiv/core';
 import { INK, Moon, Space } from './Space';
 
+/** The title of the video, over a full moon that slides up from below. The words come in once the Moon has settled. */
+export const durationInFrames = 73;
+
 export const MoonTitle: React.FC = () => {
   const frame = useFrame();
   const { fps } = useCompositionConfig();

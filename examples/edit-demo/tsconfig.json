@@ -4,6 +4,7 @@
   "compilerOptions": {
     "rootDir": "src",
     "noEmit": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "types": ["vite/client"]
   }
 }
