@@ -4,6 +4,7 @@ import { readFile, writeFile, unlink, readdir, stat as fsStat, mkdir, rename, rm
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { join, resolve, relative, normalize } from 'node:path';
+import { EDIT_FILE, EditFiles } from './edit-files.js';
 
 export interface StudioPluginOptions {
   studioHtmlFileName: string;
@@ -287,9 +288,56 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
     await writeFile(overridesFile, JSON.stringify(data, null, 2));
   }
 
+  let editFiles: EditFiles;
+
   return {
     name: 'rendiv-studio',
+
+    // An edit file reaches the page as data, never as a hot update or a reload.
+    async hotUpdate({ file, type, server }) {
+      if (!file.endsWith(EDIT_FILE)) return;
+      if (this.environment.name === 'client' && type !== 'delete' && editFiles.paths().includes(file)) {
+        const text = await editFiles.outsideChange(file);
+        if (text !== null) {
+          server.ws.send({ type: 'custom', event: 'rendiv:edit-file', data: { file: relative(process.cwd(), file), text } });
+        }
+      }
+      return [];
+    },
+
     configureServer(server) {
+      editFiles = new EditFiles(server);
+
+      // Edit file API endpoints
+      server.middlewares.use((req, res, next) => {
+        if (req.url !== '/__rendiv_api__/edits') return next();
+
+        // GET /edits: all edit files of the project, as text
+        if (req.method === 'GET') {
+          editFiles.list().then((files) => {
+            jsonResponse(res, { files: files.map((f) => ({ ...f, file: relative(process.cwd(), f.file) })) });
+          }).catch((err) => {
+            jsonResponse(res, { error: String(err) }, 500);
+          });
+          return;
+        }
+
+        // PUT /edits: save one file. 409 with the text on disk when it was changed by someone else.
+        if (req.method === 'PUT') {
+          readBody(req).then(async (raw) => {
+            const { file, text, base } = JSON.parse(raw);
+            const { conflict } = await editFiles.save(file, text, base);
+            if (conflict === undefined) jsonResponse(res, { ok: true });
+            else jsonResponse(res, { text: conflict }, 409);
+          }).catch((err) => {
+            jsonResponse(res, { error: String(err) }, 500);
+          });
+          return;
+        }
+
+        next();
+      });
+
       // Timeline override API endpoints
       server.middlewares.use((req, res, next) => {
         // GET /timeline/overrides — read all overrides
