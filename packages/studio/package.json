@@ -18,8 +18,9 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.ui.json",
+    "clean": "rm -rf dist",
+    "test": "vitest run"
   },
   "dependencies": {
     "@rendiv/bundler": "workspace:*",
@@ -33,8 +34,15 @@
     "vite": "^6.0.0"
   },
   "devDependencies": {
+    "@rendiv/core": "workspace:*",
+    "@rendiv/player": "workspace:*",
     "@rendiv/tsconfig": "workspace:*",
+    "@testing-library/react": "^16.1.0",
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0"
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^25.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
   }
 }
