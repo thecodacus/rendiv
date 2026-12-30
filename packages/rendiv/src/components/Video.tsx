@@ -13,6 +13,7 @@ import { CompositionContext } from '../context/CompositionContext';
 import { RendivEnvironmentContext } from '../context/RendivEnvironmentContext';
 import { holdRender, releaseRender } from '../delay-render';
 import { computeLoopStartFrames } from '../compute-loop-offsets';
+import { ClipSoundContext, registerSound } from '../clip-sound';
 
 export interface VideoProps
   extends Omit<VideoHTMLAttributes<HTMLVideoElement>, 'autoPlay'> {
@@ -49,6 +50,8 @@ export function Video({
   const sequence = useContext(SequenceContext);
   const composition = useContext(CompositionContext);
   const { environment } = useContext(RendivEnvironmentContext);
+  const clipSound = useContext(ClipSoundContext);
+  const gain = clipSound?.gain ?? 1;
   const metadataHoldRef = useRef<number | null>(null);
   const lastSeekTimeRef = useRef<number | null>(null);
   const lastDriftSeekRef = useRef(0);
@@ -128,9 +131,9 @@ export function Video({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.volume = volume;
+    video.volume = volume * gain;
     video.muted = muted;
-  }, [volume, muted]);
+  }, [volume, gain, muted]);
 
   // Sync playback rate — multiply the component's own rate by the
   // accumulated Sequence playbackRate so native playback keeps pace
@@ -275,27 +278,10 @@ export function Video({
   const compositionDuration = composition?.durationInFrames ?? Infinity;
   useEffect(() => {
     if (muted || volume === 0) return;
-    if (typeof window === 'undefined') return;
-    const w = window as unknown as Record<string, unknown>;
-    if (!w.__RENDIV_AUDIO_SOURCES__) {
-      w.__RENDIV_AUDIO_SOURCES__ = new Map<string, unknown>();
-    }
-    const sources = w.__RENDIV_AUDIO_SOURCES__ as Map<string, unknown>;
-    const startFrames = computeLoopStartFrames(sequence.accumulatedOffset, sequence.loopStack, compositionDuration);
-    for (const startFrame of startFrames) {
-      const key = `video|${src}|${startFrame}|${effectiveDuration}|${startFrom}|${volume}|${effectiveRate}`;
-      sources.set(key, {
-        type: 'video' as const,
-        src,
-        startAtFrame: startFrame,
-        durationInFrames: effectiveDuration,
-        startFrom,
-        volume,
-        playbackRate: effectiveRate,
-      });
-    }
+    const starts = computeLoopStartFrames(sequence.accumulatedOffset, sequence.loopStack, compositionDuration);
+    registerSound({ type: 'video', src, durationInFrames: effectiveDuration, startFrom, volume, playbackRate: effectiveRate }, starts, clipSound);
     // No cleanup — entries persist so the renderer can collect after all frames
-  }, [src, sequence.accumulatedOffset, sequence.loopStack, compositionDuration, effectiveDuration, startFrom, volume, effectiveRate, muted]);
+  }, [src, sequence.accumulatedOffset, sequence.loopStack, compositionDuration, effectiveDuration, startFrom, volume, effectiveRate, muted, clipSound]);
 
   return (
     <video

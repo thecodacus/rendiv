@@ -12,12 +12,14 @@ import { TimelineContext, type TimelineContextValue } from '../context/TimelineC
 import { SequenceContext } from '../context/SequenceContext';
 import { CompositionContext } from '../context/CompositionContext';
 import { RendivEnvironmentContext } from '../context/RendivEnvironmentContext';
+import { ClipSoundContext, type ClipSound } from '../clip-sound';
 import { getLiveEdits, resolveSections, sectionDuration, subscribeToLiveEdits } from '../edit-store';
 import { useFrame } from '../hooks/use-frame';
 import { staticFile } from '../static-file';
 import type { EditClip, EditData, EditInfo, EditShot, EditShots, EditTrackName } from '../types/edit';
 import { Audio } from './Audio';
 import { CanvasElement } from './canvas-element';
+import { EditCaptions } from './edit-captions';
 import { Fill } from './Fill';
 import { Img } from './Img';
 import { OffthreadVideo } from './offthread-video';
@@ -28,15 +30,19 @@ export interface EditProps {
   data: EditData | EditData[];
   /** The shots that clips refer to by name. */
   shots?: EditShots;
+  /** Changes how captions look: font, size, colour, … */
+  captionStyle?: CSSProperties;
 }
 
 const TRACKS: EditTrackName[] = ['V2', 'V1', 'VO', 'FX', 'MU'];
+/** Every transition takes this long. */
+const TRANSITION_FRAMES = 12;
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 const NO_SHOTS: EditShots = {};
 const mediaStyle: CSSProperties = { width: '100%', height: '100%', objectFit: 'contain' };
 
 /** Plays an edit: every clip becomes an ordinary `<Sequence>`. */
-export function Edit({ data, shots: givenShots = NO_SHOTS }: EditProps): React.ReactElement {
+export function Edit({ data, shots: givenShots = NO_SHOTS, captionStyle }: EditProps): React.ReactElement {
   const live = useSyncExternalStore(subscribeToLiveEdits, getLiveEdits, () => undefined);
   // Written inline, lists and objects are new on every render. The Studio is only told about real changes.
   const sections = useKept(resolveSections(data, live), sameSections);
@@ -44,7 +50,8 @@ export function Edit({ data, shots: givenShots = NO_SHOTS }: EditProps): React.R
   const frame = useFrame();
   const composition = useContext(CompositionContext);
   const isRendering = useContext(RendivEnvironmentContext).environment === 'rendering';
-  const isNested = useContext(SequenceContext).id !== null;
+  const parent = useContext(SequenceContext);
+  const isNested = parent.id !== null;
 
   const infoRef = useRef<EditInfo | null>(null);
 
@@ -68,41 +75,104 @@ export function Edit({ data, shots: givenShots = NO_SHOTS }: EditProps): React.R
   // Files are mounted a second early in the player, so a cut does not wait for them to load.
   const premountFile = isRendering ? 0 : composition?.fps ?? 30;
 
-  let start = 0;
-  const clips: ReactNode[] = [];
-  for (const edit of sections) {
-    TRACKS.forEach((track, trackIndex) => {
-      for (const clip of edit.tracks[track]) {
-        const from = start + clip.at;
-        const premountFor = clip.file ? premountFile : 0;
-        if (frame < from - premountFor || frame >= from + clip.len) continue;
-        clips.push(
-          <Sequence
-            key={`${edit.section}/${clip.id}`}
-            name={clip.shot ?? clip.file}
-            from={from}
-            durationInFrames={clip.len}
-            playbackRate={clip.speed}
-            trackIndex={trackIndex}
-            premountFor={premountFor}
-          >
-            {isRendering
-              ? <Clip clip={clip} track={track} shots={shots} />
-              : (
-                <ClipErrorBoundary clip={clip} shots={shots}>
-                  <Clip clip={clip} track={track} shots={shots} />
-                </ClipErrorBoundary>
-              )}
-          </Sequence>,
-        );
-      }
-    });
-    start += sectionDuration(edit);
-  }
-  return <>{clips}</>;
+  const placed = useMemo(() => placeClips(sections), [sections]);
+  const clips = placed.flatMap(({ key, clip, track, from, stays }) => {
+    const premountFor = clip.file ? premountFile : 0;
+    if (frame < from - premountFor || frame >= from + clip.len + stays) return [];
+    const content = (
+      <Clip
+        clip={clip}
+        track={track}
+        shots={shots}
+        from={parent.accumulatedOffset + from}
+        gain={isRendering ? 1 : fadeAt(clip, frame - from)}
+      />
+    );
+    const held = stays > 0
+      ? <HoldLastFrame length={Math.floor((clip.len - 1) * (clip.speed ?? 1)) + 1}>{content}</HoldLastFrame>
+      : content;
+    return [
+      <Sequence
+        key={key}
+        name={clip.shot ?? clip.file}
+        from={from}
+        durationInFrames={clip.len + stays}
+        playbackRate={clip.speed}
+        trackIndex={TRACKS.indexOf(track)}
+        premountFor={premountFor}
+        style={pictureStyle(clip, frame - from)}
+      >
+        {isRendering ? held : <ClipErrorBoundary clip={clip} shots={shots}>{held}</ClipErrorBoundary>}
+      </Sequence>,
+    ];
+  });
+  return (
+    <>
+      {clips}
+      {sections.some((section) => section.captions) && <EditCaptions sections={sections} style={captionStyle} />}
+    </>
+  );
 }
 
 Edit.displayName = 'Edit';
+
+interface PlacedClip {
+  key: string;
+  clip: EditClip;
+  track: EditTrackName;
+  from: number;
+  /** Frames it stays on screen after its end, under the clip that comes in over it. */
+  stays: number;
+}
+
+/** All clips at their place in the composition, in the order they are drawn. */
+function placeClips(sections: EditData[]): PlacedClip[] {
+  const placed: PlacedClip[] = [];
+  let start = 0;
+  for (const edit of sections) {
+    for (const track of TRACKS) {
+      for (const clip of [...edit.tracks[track]].sort((a, b) => a.at - b.at)) {
+        placed.push({ key: `${edit.section}/${clip.id}`, clip, track, from: start + clip.at, stays: 0 });
+      }
+    }
+    start += sectionDuration(edit);
+  }
+  for (const { clip, track, from } of placed) {
+    if (track !== 'V1' || !clip.enter) continue;
+    const before = placed.find((other) => other.track === 'V1' && other.from + other.clip.len === from);
+    if (before) before.stays = Math.min(TRANSITION_FRAMES, clip.len);
+  }
+  return placed;
+}
+
+/** How far the fades of a clip have come at a frame of it: 0 is silent or invisible, 1 is all there. */
+function fadeAt({ len, fadeIn = 0, fadeOut = 0 }: EditClip, frame: number): number {
+  const comes = fadeIn ? frame / fadeIn : 1;
+  const goes = fadeOut ? (len - frame) / fadeOut : 1;
+  return Math.min(1, Math.max(0, comes)) * Math.min(1, Math.max(0, goes));
+}
+
+/** The transition a clip comes in with, and its fade at the end. */
+function pictureStyle(clip: EditClip, frame: number): CSSProperties | undefined {
+  const opacity = clip.fadeOut ? fadeAt({ ...clip, fadeIn: 0 }, frame) : undefined;
+  if (!clip.enter || frame >= TRANSITION_FRAMES) return opacity === undefined ? undefined : { opacity };
+  const done = 1 - (1 - Math.max(0, frame) / TRANSITION_FRAMES) ** 3;
+  switch (clip.enter) {
+    case 'fade': return { opacity: done * (opacity ?? 1) };
+    case 'slide': return { opacity, transform: `translateX(${(1 - done) * 100}%)` };
+    case 'wipe': return { opacity, clipPath: `inset(0 ${(1 - done) * 100}% 0 0)` };
+    case 'clock-wipe': return { opacity, clipPath: clockHand(done) };
+  }
+}
+
+/** The part of the picture a clock hand has passed. 71 % reaches just over the corners. */
+function clockHand(done: number): string {
+  const points = Array.from({ length: 65 }, (_, i) => {
+    const angle = (i / 64) * done * 2 * Math.PI;
+    return `${50 + Math.sin(angle) * 71}% ${50 - Math.cos(angle) * 71}%`;
+  });
+  return `polygon(50% 50%, ${points.join(', ')})`;
+}
 
 /** The previous value as long as the new one is the same. */
 function useKept<T>(value: T, same: (a: T, b: T) => boolean): T {
@@ -126,41 +196,67 @@ interface ClipProps {
   clip: EditClip;
   track: EditTrackName;
   shots: EditShots;
+  /** First frame of the clip in the composition. */
+  from: number;
+  /** Loudness of the clip at this frame, when it is not a render. */
+  gain: number;
 }
 
-function Clip({ clip, track, shots }: ClipProps): React.ReactElement {
-  const isRendering = useContext(RendivEnvironmentContext).environment === 'rendering';
-  const { x = 0, y = 0, scale = 100, opacity = 100, volume = 100 } = clip;
-  // A media element in the browser cannot play louder than 1.
-  const gain = isRendering ? volume / 100 : Math.min(1, volume / 100);
+function Clip({ clip, track, shots, from, gain }: ClipProps): React.ReactElement {
+  const shot = clip.shot !== undefined && Object.hasOwn(shots, clip.shot) ? shots[clip.shot] : undefined;
+  if (clip.shot !== undefined && !shot) throw new Error(`There is no shot named "${clip.shot}" in the shots given to <Edit>.`);
+  const length = shot && shotLength(clip, shot);
 
-  if (track !== 'V1' && track !== 'V2') {
-    return <Audio src={staticFile(clip.file!)} startFrom={clip.in} volume={gain} />;
-  }
-
-  let picture: ReactNode;
-  if (clip.shot !== undefined) {
-    const shot = Object.hasOwn(shots, clip.shot) ? shots[clip.shot] : undefined;
-    if (!shot) throw new Error(`There is no shot named "${clip.shot}" in the shots given to <Edit>.`);
-    picture = <ShotClip clip={clip} shot={shot} />;
-  } else if (IMAGE.test(clip.file!)) {
-    picture = <Img src={staticFile(clip.file!)} style={mediaStyle} />;
-  } else {
-    picture = <OffthreadVideo src={staticFile(clip.file!)} startFrom={clip.in} volume={gain} style={mediaStyle} />;
-  }
+  const sound = useMemo<ClipSound>(() => {
+    const { len, in: skip = 0, speed = 1, fadeIn, fadeOut } = clip;
+    return {
+      from,
+      // A shot is silent once it has ended.
+      to: from + (length === undefined ? len : Math.min(len, (length - skip) / speed)),
+      // The frames of a shot are its own, those of a file are already the composition's.
+      speed: length === undefined ? 1 : speed,
+      fadeIn: fadeIn ? { from, frames: fadeIn } : undefined,
+      fadeOut: fadeOut ? { from: from + len - fadeOut, frames: fadeOut } : undefined,
+      gain,
+    };
+  }, [clip, from, length, gain]);
 
   return (
-    <Fill style={{ transform: `translate(${x}px, ${y}px) scale(${scale / 100})`, opacity: opacity / 100 }}>
-      {picture}
-    </Fill>
+    <ClipSoundContext.Provider value={sound}>
+      {shot ? <Picture clip={clip}><ShotClip clip={clip} shot={shot} length={length!} /></Picture> : <FileClip clip={clip} track={track} />}
+    </ClipSoundContext.Provider>
   );
 }
 
-function ShotClip({ clip, shot }: { clip: EditClip; shot: EditShot }): React.ReactElement {
+const Picture = ({ clip: { x = 0, y = 0, scale = 100, opacity = 100 }, children }: { clip: EditClip; children: ReactNode }): React.ReactElement => (
+  <Fill style={{ transform: `translate(${x}px, ${y}px) scale(${scale / 100})`, opacity: opacity / 100 }}>{children}</Fill>
+);
+
+function FileClip({ clip, track }: { clip: EditClip; track: EditTrackName }): React.ReactElement {
+  const isRendering = useContext(RendivEnvironmentContext).environment === 'rendering';
+  const { volume = 100 } = clip;
+  // A media element in the browser cannot play louder than 1.
+  const loudness = isRendering ? volume / 100 : Math.min(1, volume / 100);
+
+  if (track !== 'V1' && track !== 'V2') {
+    return <Audio src={staticFile(clip.file!)} startFrom={clip.in} volume={loudness} />;
+  }
+  return (
+    <Picture clip={clip}>
+      {IMAGE.test(clip.file!)
+        ? <Img src={staticFile(clip.file!)} style={mediaStyle} />
+        : <OffthreadVideo src={staticFile(clip.file!)} startFrom={clip.in} volume={loudness} style={mediaStyle} />}
+    </Picture>
+  );
+}
+
+const shotLength = (clip: EditClip, { durationInFrames, defaultProps }: EditShot): number =>
+  typeof durationInFrames === 'function' ? durationInFrames({ ...defaultProps, ...clip.props }) : durationInFrames;
+
+function ShotClip({ clip, shot, length }: { clip: EditClip; shot: EditShot; length: number }): React.ReactElement {
   const { in: skip = 0, speed = 1 } = clip;
-  const { component: Shot, durationInFrames, defaultProps } = shot;
+  const { component: Shot, defaultProps } = shot;
   const props = { ...defaultProps, ...clip.props };
-  const length = typeof durationInFrames === 'function' ? durationInFrames(props) : durationInFrames;
 
   return (
     <Sequence name={clip.shot} from={-skip} durationInFrames={skip + Math.ceil(clip.len * speed)} layout="none">
