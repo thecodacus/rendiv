@@ -117,7 +117,7 @@ describe('the Edit room', () => {
     expect(root.querySelector('.picture-reset')!.textContent).not.toContain('Hello moon.');
     await click(button('Captions'));
     expect(button('Captions').getAttribute('aria-pressed')).toBe('true');
-    expect(root.querySelector('.picture-reset')!.textContent).toContain('Hello moon.');
+    await vi.waitFor(async () => { await act(async () => {}); expect(root.querySelector('.picture-reset')!.textContent).toContain('Hello moon.'); });
     for (const file of Object.values(disk)) expect(JSON.parse(file).captions).toBe(true);
     await click(button('Captions'));
     expect(saved()).toEqual(hook);

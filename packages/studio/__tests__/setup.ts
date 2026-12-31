@@ -12,6 +12,9 @@ if (typeof window !== 'undefined') {
     disconnect() {}
   });
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+  // Nor has it fonts.
+  vi.stubGlobal('FontFace', class { async load() { return this; } });
+  Object.defineProperty(document, 'fonts', { value: new Set() });
   HTMLMediaElement.prototype.pause = () => {};
   HTMLMediaElement.prototype.play = () => Promise.resolve();
   HTMLMediaElement.prototype.load = () => {};
