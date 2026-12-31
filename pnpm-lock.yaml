@@ -647,6 +647,12 @@ importers:
       jsdom:
         specifier: ^25.0.0
         version: 25.0.1
+      rendiv-core-0.2.6:
+        specifier: npm:@rendiv/core@0.2.6
+        version: '@rendiv/core@0.2.6(react-dom@19.2.4(react@19.2.4))(react@19.2.4)'
+      rendiv-player-0.2.6:
+        specifier: npm:@rendiv/player@0.2.6
+        version: '@rendiv/player@0.2.6(@rendiv/core@packages+rendiv)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)'
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -1339,6 +1345,19 @@ packages:
         optional: true
       react-native:
         optional: true
+
+  '@rendiv/core@0.2.6':
+    resolution: {integrity: sha512-xhTGC6ajW2895xmvaDZQQdUHfHb6eJl4Wwp0U0kd816hXNQQtkf4kA5ux41SZiUEdqc0NkSd++giBCfuFPENjA==}
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
+
+  '@rendiv/player@0.2.6':
+    resolution: {integrity: sha512-m14ERSH62g2OplrjKRBaFy3InoIbQKmgbENx7ylyjUwqN/BfY82mcwvMAWVbLpndC3WjTCkwTUq9zKnUcOOY9Q==}
+    peerDependencies:
+      '@rendiv/core': 0.2.6
+      react: ^18.0.0 || ^19.0.0
+      react-dom: ^18.0.0 || ^19.0.0
 
   '@rolldown/pluginutils@1.0.0-beta.27':
     resolution: {integrity: sha512-+d0F4MKMCbeVUJwG96uQ4SgAznZNSq93I3V+9NHA4OpvqG8mRCpGdKmK8l/dl02h2CCDHwW2FqilnTyDcAnqjA==}
@@ -3513,6 +3532,17 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
       - immer
+
+  '@rendiv/core@0.2.6(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+    dependencies:
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
+
+  '@rendiv/player@0.2.6(@rendiv/core@packages+rendiv)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)':
+    dependencies:
+      '@rendiv/core': link:packages/rendiv
+      react: 19.2.4
+      react-dom: 19.2.4(react@19.2.4)
 
   '@rolldown/pluginutils@1.0.0-beta.27': {}
 

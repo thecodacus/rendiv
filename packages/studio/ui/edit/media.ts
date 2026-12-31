@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadWords as readWords } from '@rendiv/core';
+import { loadWords as readWords } from './core';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 const VIDEO = /\.(mp4|webm|mov|m4v|mkv)$/i;

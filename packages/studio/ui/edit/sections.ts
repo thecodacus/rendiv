@@ -1,4 +1,5 @@
-import { placeWords as wordsOfClip, type EditClip, type EditData, type EditShots, type EditWord } from '@rendiv/core';
+import type { EditClip, EditData, EditShots, EditWord } from '@rendiv/core';
+import { placeWords as wordsOfClip } from './core';
 import { TRACKS } from './format';
 import { endOf } from './operations';
 

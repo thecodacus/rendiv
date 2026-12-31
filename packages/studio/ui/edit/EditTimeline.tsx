@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { TRANSITION_FRAMES, type CompositionConfig, type EditClip, type EditData, type EditShots, type EditTrackName, type EditWord } from '@rendiv/core';
+import type { CompositionConfig, EditClip, EditData, EditShots, EditTrackName, EditWord } from '@rendiv/core';
+import { TRANSITION_FRAMES } from './core';
 import type { EditStore } from './edit-store';
 import { TRACKS } from './format';
 import { kindOf } from './media';
