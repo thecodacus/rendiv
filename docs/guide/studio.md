@@ -74,6 +74,9 @@ A composition that renders `<Edit data={sections} shots={shots} />` opens in the
 file with one line per clip, and what you do in the room is saved there. When a shot becomes longer than its clip, the room
 asks whether to make room for it or to keep the cut.
 
+The room needs a `@rendiv/core` and `@rendiv/player` newer than 0.2.6 in the project. Projects with an older version open in the
+Shots room and play and export as before.
+
 The settings of a clip say how it comes in and how it ends:
 
 | In the file | What it does |
@@ -83,10 +86,11 @@ The settings of a clip say how it comes in and how it ends:
 | `"fadeIn": 20` | A sound becomes loud in its first 20 frames |
 
 **Captions** shows the words of the voice on the picture. It needs voice clips with `words`, the path of a Whisper
-transcript with word times. The switch is `"captions": true` in the edit file. To change how they look:
+transcript with word times. The switch is `"captions": true` in the edit file. They bring their own font (Inter), so a
+preview and an export look the same on every machine, for Latin, Greek and Cyrillic letters. To change how they look:
 
 ```tsx
-<Edit data={sections} shots={shots} captionStyle={{ fontFamily: 'Inter', fontSize: 72 }} />
+<Edit data={sections} shots={shots} captionStyle={{ color: '#ffd84d', fontSize: 72 }} />
 ```
 
 **Export** renders the whole edit as it plays, with its sound. A shot with an error stops the export, and the queue shows the error.
