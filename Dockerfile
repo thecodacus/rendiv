@@ -45,6 +45,7 @@ COPY packages/effects/package.json packages/effects/
 COPY packages/create-rendiv/package.json packages/create-rendiv/
 COPY packages/skills/package.json packages/skills/
 COPY examples/hello-world/package.json examples/hello-world/
+COPY examples/edit-demo/package.json examples/edit-demo/
 
 # Install dependencies (includes native builds like node-pty)
 RUN pnpm install --frozen-lockfile
