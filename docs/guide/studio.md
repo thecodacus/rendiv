@@ -210,7 +210,7 @@ This opens a project picker UI in the browser. The `--workspace` flag takes the 
 
 ### Features
 
-- **Project grid** — see all detected projects at a glance
+- **Project list** — see all detected projects at a glance
 - **Create new projects** — scaffold a new project with dependencies directly from the browser
 - **Click to open** — select a project to launch its full Studio environment
 - **Back to projects** — click the name of the project, top left, to return to the picker
@@ -219,7 +219,7 @@ This opens a project picker UI in the browser. The `--workspace` flag takes the 
 ### How It Works
 
 1. Studio scans subdirectories for `package.json` files with `@rendiv/core` in dependencies
-2. Clicking a project card restarts the Vite server for that project on the same port
+2. Clicking a project restarts the Vite server for that project on the same port
 3. The browser auto-reconnects via Vite's HMR mechanism (~1-2 seconds)
 4. The name of the project, top left, returns to the workspace picker
 
