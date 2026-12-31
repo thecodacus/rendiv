@@ -306,7 +306,8 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
     transform(code, id) {
       const file = relative(process.cwd(), id.split('?')[0]);
       if (file.startsWith('..') || file.includes('node_modules') || !code.includes('$RefreshReg$(')) return;
-      const mark = `;(window.__RENDIV_SOURCES__ ??= new WeakMap()).set($1, ${JSON.stringify(file)});`;
+      // It also finds constants that only look like components, and a number or a text cannot be a key.
+      const mark = `;if (Object($1) === $1) (window.__RENDIV_SOURCES__ ??= new WeakMap()).set($1, ${JSON.stringify(file)});`;
       return { code: code.replace(/^\$RefreshReg\$\((\w+), .*\);?$/gm, `$&${mark.replaceAll('$1', '$$1')}`), map: null };
     },
 

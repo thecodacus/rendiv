@@ -45,6 +45,24 @@ describe('source files of shots', () => {
     expect(code).toMatch(/__RENDIV_SOURCES__ \?\?= new WeakMap\(\)\)\.set\(_c, "src\/Counter\.tsx"\)/);
   });
 
+  it('do not stop at a constant that React refresh takes for a component', async () => {
+    await writeFile(join(root, 'src/Spike.tsx'), [
+      'const CALLS = [1, 22];',
+      'const REPLAY = CALLS.findIndex((c) => c > 5);',
+      "const LABEL = CALLS.reduce((text, c) => text + c, '');",
+      'export const Spike = () => <p>{REPLAY}{LABEL}</p>;',
+    ].join('\n'));
+    const { code } = (await vite.transformRequest('/src/Spike.tsx'))!;
+    // What the page runs, without the parts that need Vite's client.
+    const start = code.indexOf('const CALLS');
+    const body = code.slice(start, code.indexOf('if (import.meta.hot', start)).replace('export ', '');
+    const seen: string[] = [];
+    const page: { __RENDIV_SOURCES__?: WeakMap<object, string> } = {};
+    const Spike = new Function('window', '$RefreshReg$', `${body}; return Spike;`)(page, (_: unknown, name: string) => seen.push(name));
+    expect(seen).toEqual(expect.arrayContaining(['REPLAY', 'LABEL', 'Spike']));
+    expect(page.__RENDIV_SOURCES__!.get(Spike)).toBe('src/Spike.tsx');
+  });
+
   it('can only be read and written when the page has loaded them', async () => {
     for (const path of ['src/unused.tsx', '../x.tsx', '/etc/hosts', 'package.json']) {
       await expect(files.read(path)).rejects.toThrow('not a source file');
