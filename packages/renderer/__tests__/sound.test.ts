@@ -30,9 +30,9 @@ afterAll(() => rmSync(dir, { recursive: true }));
 const tone: AudioSourceInfo = { type: 'audio', src: '/tone.wav', startAtFrame: 0, startFrom: 0, durationInFrames: FRAMES, volume: 1, playbackRate: 1 };
 
 /** Loudness of the finished video, asked for a frame. 1 is the tone itself. */
-async function stitch(audioSources: AudioSourceInfo[]) {
+async function stitch(audioSources: AudioSourceInfo[], firstFrame = 0) {
   const video = join(dir, 'out.mp4');
-  await stitchFramesToVideo({ framesDir: join(dir, 'frames'), outputPath: video, fps: FPS, audioSources, assetsDir: dir });
+  await stitchFramesToVideo({ framesDir: join(dir, 'frames'), outputPath: video, fps: FPS, audioSources, assetsDir: dir, firstFrame });
   const raw = run('-i', video, '-map', '0:a', '-ac', '1', '-ar', String(RATE), '-f', 's16le', '-');
   const sound = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
   const frames = run('-i', video, '-map', '0:v', '-f', 'rawvideo', '-pix_fmt', 'gray', '-').length / (32 * 32);
@@ -72,5 +72,19 @@ describe('the sound of a video', () => {
     expect(loud(55)).toBeCloseTo(0.8, 1);
     expect(loud(70)).toBeCloseTo(0.4, 1);
     expect(loud(85)).toBeCloseTo(0, 1);
+  });
+
+  it('of a part is that of the whole video at the same moment', async () => {
+    const sounds: AudioSourceInfo[] = [
+      { ...tone, durationInFrames: 20 },
+      { ...tone, src: '/late.wav', startAtFrame: 5, startFrom: 40, durationInFrames: 60, volume: 0.6 },
+      { ...tone, startAtFrame: 30, durationInFrames: 50, playbackRate: 1.5, volume: 0.3, fadeIn: { from: 30, frames: 40 }, fadeOut: { from: 70, frames: 10 } },
+    ];
+    const whole = await stitch(sounds);
+    // The frames of a part keep their numbers.
+    const part = await stitch(sounds, 40);
+    expect(part.frames).toBe(FRAMES - 40);
+    for (const frame of [2, 15, 28, 35, 45]) expect(part.loud(frame)).toBeCloseTo(whole.loud(40 + frame), 1);
+    expect(part.loud(2)).toBeGreaterThan(0.4);
   });
 });

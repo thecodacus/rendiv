@@ -97,15 +97,14 @@ export const renderCommand = new Command('render')
       const inputProps = JSON.parse(options.props);
       const composition = await selectComposition(bundlePath, compositionId, inputProps);
 
-      const totalFrames = composition.durationInFrames;
-      spinner.text = `Rendering ${totalFrames} frames at ${composition.fps}fps (${composition.width}x${composition.height})...`;
-
       // Parse frame range
       let frameRange: [number, number] | undefined;
       if (options.frames) {
         const [start, end] = options.frames.split('-').map(Number);
         frameRange = [start, end];
       }
+      const totalFrames = frameRange ? frameRange[1] - frameRange[0] + 1 : composition.durationInFrames;
+      spinner.text = `Rendering ${totalFrames} frames at ${composition.fps}fps (${composition.width}x${composition.height})...`;
 
       // 3. Render
       const result = await renderMedia({

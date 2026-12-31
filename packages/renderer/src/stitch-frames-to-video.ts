@@ -21,6 +21,8 @@ function hasAudioStream(filePath: string): boolean {
 
 export interface StitchOptions {
   framesDir: string;
+  /** Number of the first frame in `framesDir`, when only a part of the video was rendered. Default: 0 */
+  firstFrame?: number;
   outputPath: string;
   fps: number;
   codec?: 'mp4' | 'webm';
@@ -42,6 +44,7 @@ export interface StitchOptions {
 export async function stitchFramesToVideo(options: StitchOptions): Promise<void> {
   const {
     framesDir,
+    firstFrame = 0,
     outputPath,
     fps,
     codec = 'mp4',
@@ -79,6 +82,7 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
   const args: string[] = [
     '-y',
     '-framerate', String(fps),
+    '-start_number', String(firstFrame),
     '-i', inputPattern,
   ];
 
@@ -88,7 +92,7 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
   }
 
   if (resolvedAudio.length > 0) {
-    args.push('-filter_complex', buildAudioGraph(resolvedAudio, fps));
+    args.push('-filter_complex', buildAudioGraph(resolvedAudio, fps, firstFrame));
     args.push('-map', '0:v', '-map', '[aout]');
   }
 

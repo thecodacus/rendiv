@@ -126,6 +126,7 @@ export async function renderMedia(options: RenderMediaOptions): Promise<RenderMe
 
     await stitchFramesToVideo({
       framesDir: tmpDir,
+      firstFrame: frameRange?.[0],
       outputPath: outputLocation,
       fps: composition.fps,
       codec,

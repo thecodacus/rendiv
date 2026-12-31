@@ -3,11 +3,13 @@ import type { AudioSourceInfo } from './types.js';
 /**
  * The FFmpeg filter graph that puts every sound at its place and mixes them into [aout].
  * Input 0 is the picture, so the first sound is input 1. The result never ends: use it with -shortest.
+ * It is mixed as for the whole video and then cut, so a part that begins at `firstFrame` sounds as it does in there.
  */
-export function buildAudioGraph(sources: AudioSourceInfo[], fps: number): string {
+export function buildAudioGraph(sources: AudioSourceInfo[], fps: number, firstFrame: number): string {
   const parts = sources.map((source, i) => `[${i + 1}:a]${soundFilters(source, fps).join(',')}[a${i}]`);
   const inputs = sources.map((_, i) => `[a${i}]`).join('');
-  return `${parts.join(';')};${inputs}amix=inputs=${sources.length}:duration=longest:normalize=0,apad[aout]`;
+  const cut = firstFrame > 0 ? `,atrim=start=${(firstFrame / fps).toFixed(6)},asetpts=PTS-STARTPTS` : '';
+  return `${parts.join(';')};${inputs}amix=inputs=${sources.length}:duration=longest:normalize=0,apad${cut}[aout]`;
 }
 
 function soundFilters(source: AudioSourceInfo, fps: number): string[] {
