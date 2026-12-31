@@ -36,6 +36,9 @@ interface RenderProfileData {
 
 interface ServerRenderJob {
   id: string;
+  /** Folder of its project. The list outlives a switch to another project of the workspace. */
+  project: string;
+  entryPoint: string;
   compositionId: string;
   compositionName: string;
   renderType: 'video' | 'still';
@@ -137,10 +140,14 @@ function sanitizeFilename(name: string): string {
   return sanitized;
 }
 
-function processQueue(entryPoint: string): void {
+/** The jobs of the project that is open. */
+const ownJobs = () => renderJobs.filter((job) => job.project === process.cwd());
+
+/** Starts the next job of the open project. Those of other projects wait until theirs is open, because a bundle is made in its folder. */
+function processQueue(): void {
   if (activeJobId) return;
 
-  const nextJob = renderJobs.find((j) => j.status === 'queued');
+  const nextJob = ownJobs().find((j) => j.status === 'queued');
   if (!nextJob) return;
 
   activeJobId = nextJob.id;
@@ -161,7 +168,7 @@ function processQueue(entryPoint: string): void {
 
       // Step 1: Bundle
       const bundlePath = await bundle({
-        entryPoint,
+        entryPoint: nextJob.entryPoint,
         onProgress: (p: number) => {
           updateJob({ progress: p });
         },
@@ -186,7 +193,7 @@ function processQueue(entryPoint: string): void {
         await renderStill({
           serveUrl: bundlePath,
           composition,
-          output: nextJob.outputPath,
+          output: resolve(nextJob.project, nextJob.outputPath),
           frame: nextJob.frame ?? 0,
           inputProps: nextJob.inputProps,
           imageFormat: nextJob.imageFormat,
@@ -206,7 +213,7 @@ function processQueue(entryPoint: string): void {
           composition,
           serveUrl: bundlePath,
           codec: nextJob.codec,
-          outputLocation: nextJob.outputPath,
+          outputLocation: resolve(nextJob.project, nextJob.outputPath),
           inputProps: nextJob.inputProps,
           concurrency: nextJob.concurrency,
           imageFormat: nextJob.imageFormat,
@@ -257,7 +264,7 @@ function processQueue(entryPoint: string): void {
     } finally {
       activeJobId = null;
       activeAbortController = null;
-      processQueue(entryPoint);
+      processQueue();
     }
   })();
 }
@@ -323,6 +330,8 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
 
     configureServer(server) {
       editFiles = new EditFiles(server);
+      // Exports that were waiting when this project was left.
+      processQueue();
 
       // Edit file API endpoints
       server.middlewares.use((req, res, next) => {
@@ -539,14 +548,14 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
       server.middlewares.use((req, res, next) => {
         // GET /queue — return all jobs
         if (req.method === 'GET' && req.url === '/__rendiv_api__/render/queue') {
-          jsonResponse(res, { jobs: renderJobs });
+          jsonResponse(res, { jobs: ownJobs() });
           return;
         }
 
         // POST /queue/clear — clear finished jobs (must be before :id/cancel match)
         if (req.method === 'POST' && req.url === '/__rendiv_api__/render/queue/clear') {
           renderJobs = renderJobs.filter((j) =>
-            j.status !== 'done' && j.status !== 'error' && j.status !== 'cancelled'
+            j.project !== process.cwd() || (j.status !== 'done' && j.status !== 'error' && j.status !== 'cancelled')
           );
           jsonResponse(res, { ok: true });
           return;
@@ -558,6 +567,8 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
             const body = JSON.parse(raw);
             const job: ServerRenderJob = {
               id: String(nextJobId++),
+              project: process.cwd(),
+              entryPoint,
               compositionId: body.compositionId,
               compositionName: body.compositionName ?? body.compositionId,
               renderType: body.renderType ?? 'video',
@@ -579,7 +590,7 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
               frame: body.frame != null ? Number(body.frame) : undefined,
             };
             renderJobs.push(job);
-            processQueue(entryPoint);
+            processQueue();
             jsonResponse(res, { job });
           });
           return;
