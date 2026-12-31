@@ -15,6 +15,11 @@ interface Loaded {
   error?: Error;
 }
 
+const FONT = 'Rendiv Captions';
+let font: Promise<void> | undefined;
+/** Loaded with the first captions. A video without them does not carry it along. */
+const loadFont = (): Promise<void> => (font ??= import('../caption-font').then(({ loadCaptionFont }) => loadCaptionFont(FONT)));
+
 /** The words of the voice, at the bottom of the picture. */
 export function EditCaptions({ sections, style }: { sections: EditData[]; style?: CSSProperties }): React.ReactElement | null {
   const frame = useFrame();
@@ -26,8 +31,9 @@ export function EditCaptions({ sections, style }: { sections: EditData[]; style?
   useEffect(() => {
     let active = true;
     const names = files ? files.split('\n') : [];
-    Promise.all(names.map(async (file) => [file, await loadWords(file)] as const)).then(
-      (loaded) => { if (active) setLoaded({ words: new Map(loaded), of: files }); },
+    const words = names.map(async (file) => [file, await loadWords(file)] as const);
+    Promise.all([Promise.all(words), names.length > 0 && loadFont()]).then(
+      ([loaded]) => { if (active) setLoaded({ words: new Map(loaded), of: files }); },
       (reason) => { if (active) setLoaded({ words: new Map(), of: files, error: reason }); },
     );
     return () => { active = false; };
@@ -62,7 +68,8 @@ export function EditCaptions({ sections, style }: { sections: EditData[]; style?
       <div
         style={{
           textAlign: 'center',
-          fontFamily: 'system-ui, sans-serif',
+          fontFamily: `'${FONT}', sans-serif`,
+          textRendering: 'geometricPrecision',
           fontSize: em,
           fontWeight: 700,
           lineHeight: 1.2,

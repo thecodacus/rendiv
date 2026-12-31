@@ -277,14 +277,19 @@ describe('captions', () => {
   const said = 'The moon goes round, once in a month or so'.split(' ').map((word, i) => ({ word: ` ${word}`, start: i / 3, end: i / 3 + 0.3 }));
   const data: EditData = { ...edit({ VO: [{ id: 'v', file: 'v.mp3', words: 'v.json', at: 100, len: 90, in: 10 }] }), captions: true };
   const lines = (container: HTMLElement) => container.textContent;
+  // jsdom has no fonts.
+  const fonts = new Set<{ family: string }>();
+  beforeEach(() => {
+    vi.stubGlobal('FontFace', class { constructor(readonly family: string) {} async load() { return this; } });
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+  });
 
   it('shows the words of the voice in short lines, where they are heard', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ segments: [{ words: said }] }) })));
     const at = async (frame: number, edited = data) => {
       const { container } = render(ui(edited, frame, 'rendering'));
       expect(getPendingHoldCount()).toBe(edited.captions ? 1 : 0);
-      await act(async () => {});
-      expect(getPendingHoldCount()).toBe(0);
+      await vi.waitFor(async () => { await act(async () => {}); expect(getPendingHoldCount()).toBe(0); });
       return lines(container);
     };
     // "The" is cut away with the first 10 frames of the voice.
@@ -293,6 +298,14 @@ describe('captions', () => {
     expect(await at(180)).toBe('so');
     expect(await at(189)).toBe('');
     expect(await at(130, { ...data, captions: undefined })).toBe('');
+  });
+
+  it('bring their font, so that they look the same everywhere', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ words: said }) })));
+    const { container } = render(ui(data, 100, 'rendering'));
+    await vi.waitFor(async () => { await act(async () => {}); expect(getPendingHoldCount()).toBe(0); });
+    const [{ family }] = fonts;
+    expect(container.querySelector<HTMLElement>('[style*=font-family]')!.style.fontFamily).toMatch(new RegExp(`^["']${family}["']`));
   });
 
   it('does not render without words that are missing', async () => {
