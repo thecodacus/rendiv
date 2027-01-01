@@ -35,8 +35,10 @@ export function Composition<Props extends Record<string, unknown> = Record<strin
       resolveConfig: props.resolveConfig as ResolveConfigFunction<Record<string, unknown>> | undefined,
       type: 'composition',
     });
-    return () => unregisterComposition(props.id);
   }, [props.id, props.component, props.durationInFrames, props.fps, props.width, props.height, folder]);
+
+  // Separate from registering: a composition that only changes its length keeps its place in the list.
+  useEffect(() => () => unregisterComposition(props.id), [props.id]);
 
   return null;
 }

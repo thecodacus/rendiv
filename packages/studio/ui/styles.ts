@@ -1,20 +1,20 @@
 import type { CSSProperties } from 'react';
 
-// ── Color palette (Desaturated dark theme with cyan accents) ─────────
+// ── Color palette (the same greys and blue as edit/edit-room.css) ─────────
 export const colors = {
-  bg: '#0e0e12',
-  surface: '#161619',
-  surfaceHover: '#1e1e22',
-  border: 'rgba(255,255,255,0.06)',
-  borderSubtle: 'rgba(255,255,255,0.03)',
-  borderStrong: 'rgba(0,212,255,0.20)',
-  textPrimary: '#e0e0e0',
-  textSecondary: '#6b6b78',
-  textMuted: '#3e3e48',
-  accent: '#00d4ff',
-  accentMuted: '#0088cc',
-  accentBg: 'rgba(0,212,255,0.12)',
-  accentBgSubtle: 'rgba(0,212,255,0.07)',
+  bg: '#191919',
+  surface: '#1f1f1f',
+  surfaceHover: '#2e2e2e',
+  border: '#434343',
+  borderSubtle: 'rgba(255,255,255,0.06)',
+  borderStrong: 'rgba(121,174,240,0.35)',
+  textPrimary: '#e8e8e8',
+  textSecondary: '#a0a0a0',
+  textMuted: '#6e6e6e',
+  accent: '#79aef0',
+  accentMuted: '#4a7fc1',
+  accentBg: 'rgba(121,174,240,0.18)',
+  accentBgSubtle: 'rgba(121,174,240,0.09)',
   badge: '#28c840',
   badgeStill: '#8957e5',
   error: '#f85149',
@@ -57,12 +57,11 @@ export const buttonStyles: Record<string, CSSProperties> = {
     fontSize: 12,
     fontWeight: 600,
     color: '#fff',
-    background: 'linear-gradient(135deg, #0088cc 0%, #00b8d9 100%)',
+    background: colors.accentMuted,
     border: 'none',
     borderRadius: 6,
     cursor: 'pointer',
     fontFamily: fonts.sans,
-    boxShadow: '0 0 12px rgba(0,212,255,0.20)',
   },
   secondary: {
     padding: '6px 12px',
@@ -127,44 +126,6 @@ export const contextMenuStyles: Record<string, CSSProperties> = {
   },
 };
 
-/** Standard input field */
-export const inputStyles: Record<string, CSSProperties> = {
-  text: {
-    padding: '8px 12px',
-    fontSize: 13,
-    fontFamily: fonts.mono,
-    backgroundColor: colors.bg,
-    color: colors.textPrimary,
-    border: 'none',
-    borderRadius: 6,
-    outline: 'none',
-  },
-};
-
-/** Panel / card */
-export const panelStyles: Record<string, CSSProperties> = {
-  glass: {
-    backgroundColor: 'rgba(20, 20, 24, 0.7)',
-    backdropFilter: 'blur(8px)',
-    WebkitBackdropFilter: 'blur(8px)' as unknown as string,
-  },
-  card: {
-    background: 'linear-gradient(170deg, #161619 0%, #111114 100%)',
-    borderRadius: 12,
-    boxShadow: '0 4px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.03)',
-  },
-};
-
-/** Section label (monospace, uppercase, letter-spaced) */
-export const sectionLabelStyle: CSSProperties = {
-  fontFamily: fonts.mono,
-  fontSize: 10,
-  letterSpacing: '0.15em',
-  textTransform: 'uppercase',
-  color: colors.textSecondary,
-  opacity: 0.6,
-};
-
 // ── Layout styles ───────────────────────────────────────────────────────
 
 export const layoutStyles: Record<string, CSSProperties> = {
@@ -181,119 +142,6 @@ export const layoutStyles: Record<string, CSSProperties> = {
     display: 'flex',
     flex: 1,
     overflow: 'hidden',
-  },
-  timeline: {
-    flexShrink: 0,
-    minHeight: 120,
-    overflow: 'hidden',
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  timelineResizeHandle: {
-    height: 4,
-    cursor: 'row-resize',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    flexShrink: 0,
-  },
-};
-
-export const topBarStyles: Record<string, CSSProperties> = {
-  container: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 48,
-    padding: '0 16px',
-    backgroundColor: colors.surface,
-    flexShrink: 0,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: 600,
-    color: colors.textPrimary,
-  },
-  compositionName: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    fontFamily: fonts.mono,
-  },
-  actions: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-  },
-  button: {
-    ...buttonStyles.secondary,
-  },
-  renderButton: {
-    ...buttonStyles.primary,
-  },
-};
-
-export const sidebarStyles: Record<string, CSSProperties> = {
-  container: {
-    width: 280,
-    minWidth: 280,
-    height: '100%',
-    backgroundColor: colors.surface,
-    overflowY: 'auto',
-    flexShrink: 0,
-  },
-  header: {
-    padding: '12px 16px',
-    fontSize: 11,
-    fontWeight: 600,
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.1em',
-    color: colors.textSecondary,
-  },
-  folderHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    padding: '8px 16px',
-    fontSize: 12,
-    fontWeight: 600,
-    color: colors.textSecondary,
-    cursor: 'pointer',
-    userSelect: 'none' as const,
-  },
-  item: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '8px 16px 8px 28px',
-    cursor: 'pointer',
-    fontSize: 13,
-    color: colors.textPrimary,
-    userSelect: 'none' as const,
-    borderLeft: '2px solid transparent',
-  },
-  itemSelected: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '8px 16px 8px 28px',
-    cursor: 'pointer',
-    fontSize: 13,
-    color: colors.accent,
-    userSelect: 'none' as const,
-    backgroundColor: colors.accentBgSubtle,
-    borderLeft: `2px solid ${colors.accent}`,
-  },
-  badge: {
-    fontSize: 10,
-    fontWeight: 600,
-    padding: '1px 5px',
-    borderRadius: 10,
-    color: '#fff',
-  },
-  duration: {
-    marginLeft: 'auto',
-    fontSize: 11,
-    color: colors.textSecondary,
-    fontFamily: fonts.mono,
-    fontVariantNumeric: 'tabular-nums',
   },
 };
 
@@ -370,53 +218,5 @@ export const previewStyles: Record<string, CSSProperties> = {
     alignItems: 'flex-start',
     justifyContent: 'center',
     overflow: 'hidden',
-  },
-  propsContainer: {
-    backgroundColor: colors.surface,
-    borderRadius: 10,
-    overflow: 'hidden',
-  },
-  propsHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: '8px 12px',
-    fontSize: 12,
-    fontWeight: 600,
-    color: colors.textSecondary,
-    cursor: 'pointer',
-    userSelect: 'none' as const,
-  },
-  propsTextarea: {
-    width: '100%',
-    minHeight: 80,
-    maxHeight: 200,
-    padding: '8px 12px',
-    backgroundColor: colors.bg,
-    color: colors.textPrimary,
-    border: 'none',
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    lineHeight: 1.5,
-    resize: 'vertical' as const,
-    outline: 'none',
-  },
-  emptyState: {
-    flex: 1,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: colors.textSecondary,
-    fontSize: 14,
-  },
-  speedIndicator: {
-    padding: '2px 8px',
-    fontSize: 11,
-    fontWeight: 600,
-    backgroundColor: colors.accentMuted,
-    color: '#fff',
-    borderRadius: 4,
-    fontFamily: fonts.mono,
-    boxShadow: '0 0 8px rgba(0,212,255,0.2)',
   },
 };

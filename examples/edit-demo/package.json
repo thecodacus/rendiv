@@ -1,0 +1,25 @@
+{
+  "name": "@rendiv/example-edit-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "rendiv studio src/index.tsx",
+    "render": "rendiv render src/index.tsx Video out/video.mp4",
+    "typecheck": "tsc --noEmit",
+    "make-media": "node scripts/make-media.mjs"
+  },
+  "dependencies": {
+    "@rendiv/cli": "workspace:*",
+    "@rendiv/core": "workspace:*",
+    "@rendiv/player": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@rendiv/tsconfig": "workspace:*",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   getRootComponent,
@@ -9,113 +9,28 @@ import {
   type TimelineEntry,
   type TimelineOverride,
 } from '@rendiv/core';
-import { Sidebar } from './Sidebar';
-import { Preview } from './Preview';
-import { AssetPreview } from './AssetPreview';
-import type { AssetEntry } from './AssetBrowser';
-import { TopBar } from './TopBar';
-import { Timeline } from './Timeline';
-import { TimelineEditor } from './TimelineEditor';
+import { CodeProblem } from './CodeProblem';
+import { ErrorBoundary } from './ErrorBoundary';
 import { RenderQueue, type RenderJob } from './RenderQueue';
 import { RenderSettingsModal, type RenderSettings } from './RenderSettingsModal';
 import { Terminal } from './Terminal';
-import { layoutStyles, scrollbarCSS, colors, fonts, tabToggleStyles } from './styles';
-
-// --- Error Boundary ---
-// Catches runtime errors in user composition code so Studio chrome stays alive.
-// Resets automatically on Vite HMR updates.
-class ErrorBoundary extends React.Component<
-  { children: React.ReactNode; fallbackLabel?: string },
-  { error: Error | null }
-> {
-  constructor(props: { children: React.ReactNode; fallbackLabel?: string }) {
-    super(props);
-    this.state = { error: null };
-  }
-
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-
-  componentDidMount() {
-    // Reset error state when Vite pushes a hot update
-    const hot = (import.meta as any).hot as
-      | { on: (e: string, cb: () => void) => void; off?: (e: string, cb: () => void) => void }
-      | undefined;
-    if (hot) {
-      this._hmrHandler = () => this.setState({ error: null });
-      hot.on('vite:beforeUpdate', this._hmrHandler);
-    }
-  }
-
-  componentWillUnmount() {
-    const hot = (import.meta as any).hot as
-      | { off?: (e: string, cb: () => void) => void }
-      | undefined;
-    if (hot?.off && this._hmrHandler) {
-      hot.off('vite:beforeUpdate', this._hmrHandler);
-    }
-  }
-
-  private _hmrHandler: (() => void) | null = null;
-
-  render() {
-    if (this.state.error) {
-      const label = this.props.fallbackLabel ?? 'Component';
-      return (
-        <div style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column' as const,
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 32,
-          color: colors.error,
-          fontFamily: fonts.sans,
-          gap: 12,
-        }}>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{label} Error</div>
-          <pre style={{
-            maxWidth: '90%',
-            maxHeight: 200,
-            overflow: 'auto',
-            padding: 12,
-            borderRadius: 6,
-            backgroundColor: 'rgba(248,81,73,0.1)',
-            border: '1px solid rgba(248,81,73,0.3)',
-            fontSize: 12,
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-            color: '#e0a060',
-          }}>
-            {this.state.error.message}
-          </pre>
-          <div style={{ fontSize: 11, color: colors.textSecondary }}>Fix the error and save — Studio will recover automatically via HMR.</div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+import { EditRoom, recallMemory } from './edit/EditRoom';
+import { editStore, getEditInfo, useEditFiles, useEditInfo } from './edit/use-edits';
+import { placeSections, type Selection } from './edit/sections';
+import type { LayerStore } from './shots/Layers';
+import { baseName, shotClips } from './shots/shots';
+import { ShotsRoom } from './shots/ShotsRoom';
+import { layoutStyles, scrollbarCSS, colors, fonts } from './styles';
 
 // Read the entry point from the generated code's data attribute (set by studio-entry-code)
-const ENTRY_POINT = (window as Record<string, unknown>).__RENDIV_STUDIO_ENTRY__ as string ?? 'src/index.tsx';
+const ENTRY_POINT = (window as unknown as Record<string, unknown>).__RENDIV_STUDIO_ENTRY__ as string ?? 'src/index.tsx';
 // When set, Studio was launched from a workspace and can navigate back
 const WORKSPACE_DIR = (window as unknown as Record<string, unknown>).__RENDIV_WORKSPACE_DIR__ as string | undefined;
 
-const ViewToggle: React.FC<{ view: 'editor' | 'tree'; onChange: (v: 'editor' | 'tree') => void }> = ({ view, onChange }) => (
-  <div style={tabToggleStyles.container}>
-    {(['editor', 'tree'] as const).map((v) => (
-      <button
-        key={v}
-        onClick={() => onChange(v)}
-        style={tabToggleStyles.button(view === v)}
-      >
-        {v === 'editor' ? 'Tracks' : 'Tree'}
-      </button>
-    ))}
-  </div>
-);
+const PROJECT_NAME = (window as unknown as Record<string, unknown>).__RENDIV_PROJECT__ as string ?? '';
+
+/** What the panel on the right shows. */
+type Panel = 'queue' | 'terminal';
 
 const StudioApp: React.FC = () => {
   const [compositions, setCompositions] = useState<CompositionEntry[]>([]);
@@ -123,30 +38,16 @@ const StudioApp: React.FC = () => {
     const hash = window.location.hash.slice(1);
     return hash || null;
   });
-  const [viewingAsset, setViewingAsset] = useState<AssetEntry | null>(null);
   const [inputProps, setInputProps] = useState<Record<string, unknown>>({});
-  const [playbackRate, setPlaybackRate] = useState(1);
-  const [currentFrame, setCurrentFrame] = useState(0);
+  /** Frame on screen, in frames of what is playing. */
+  const frameRef = useRef(0);
   const [timelineEntries, setTimelineEntries] = useState<TimelineEntry[]>([]);
   const seekRef = useRef<((frame: number) => void) | null>(null);
-  const [timelineHeight, setTimelineHeight] = useState(() => {
-    const stored = localStorage.getItem('rendiv-studio:timeline-height');
-    return stored ? Number(stored) : 180;
-  });
-  const isDraggingTimeline = useRef(false);
-  const dragStartY = useRef(0);
-  const dragStartHeight = useRef(0);
-
   // Timeline override state
   const [overrides, setOverrides] = useState<Map<string, TimelineOverride>>(new Map());
-  const [timelineView, setTimelineView] = useState<'editor' | 'tree'>(() => {
-    return (localStorage.getItem('rendiv-studio:timeline-view') as 'editor' | 'tree') || 'editor';
-  });
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
-  const currentFrameRef = useRef(currentFrame);
-  currentFrameRef.current = currentFrame;
+  /** The composition that plays by itself, if one does. */
+  const aloneRef = useRef<string | null>(null);
   const pruneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Media info state (audio/video source registration from compositions)
@@ -156,10 +57,10 @@ const StudioApp: React.FC = () => {
   const [renderJobs, setRenderJobs] = useState<RenderJob[]>([]);
   const hasActiveRef = useRef(false);
 
-  // Right panel state — tabbed panel for Queue and Agent
-  const [rightPanel, setRightPanel] = useState<'queue' | 'agent' | null>(() => {
+  // Right panel state — tabbed panel for the queue and the terminal
+  const [rightPanel, setRightPanel] = useState<Panel | null>(() => {
     const stored = localStorage.getItem('rendiv-studio:right-panel');
-    if (stored === 'queue' || stored === 'agent') return stored;
+    if (stored === 'queue' || stored === 'terminal') return stored;
     return null;
   });
   const [rightPanelWidth, setRightPanelWidth] = useState(() => {
@@ -170,13 +71,6 @@ const StudioApp: React.FC = () => {
   const panelDragStartX = useRef(0);
   const panelDragStartWidth = useRef(0);
 
-  const handleResizeMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    isDraggingTimeline.current = true;
-    dragStartY.current = e.clientY;
-    dragStartHeight.current = timelineHeight;
-  }, [timelineHeight]);
-
   const handlePanelResizeMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     isDraggingPanel.current = true;
@@ -186,23 +80,12 @@ const StudioApp: React.FC = () => {
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      if (isDraggingTimeline.current) {
-        const delta = dragStartY.current - e.clientY;
-        setTimelineHeight(Math.max(120, dragStartHeight.current + delta));
-      }
       if (isDraggingPanel.current) {
         const delta = panelDragStartX.current - e.clientX;
         setRightPanelWidth(Math.max(280, Math.min(800, panelDragStartWidth.current + delta)));
       }
     };
     const handleMouseUp = () => {
-      if (isDraggingTimeline.current) {
-        isDraggingTimeline.current = false;
-        setTimelineHeight((h) => {
-          localStorage.setItem('rendiv-studio:timeline-height', String(h));
-          return h;
-        });
-      }
       if (isDraggingPanel.current) {
         isDraggingPanel.current = false;
         setRightPanelWidth((w) => {
@@ -230,7 +113,7 @@ const StudioApp: React.FC = () => {
         (window as unknown as Record<string, unknown>).__RENDIV_TIMELINE_OVERRIDES__ = map;
         setOverrides(map);
         // Force re-render of composition tree
-        seekRef.current?.(currentFrame);
+        seekRef.current?.(frameRef.current);
       })
       .catch(() => {});
   }, []);
@@ -245,14 +128,14 @@ const StudioApp: React.FC = () => {
       const map = new Map<string, TimelineOverride>(Object.entries(data.overrides));
       (window as unknown as Record<string, unknown>).__RENDIV_TIMELINE_OVERRIDES__ = map;
       setOverrides(map);
-      seekRef.current?.(currentFrame);
+      seekRef.current?.(frameRef.current);
     };
 
     hot.on('rendiv:overrides-update', handler);
     return () => {
       hot.off?.('rendiv:overrides-update', handler);
     };
-  }, [currentFrame]);
+  }, []);
 
   // Debounced save to server
   const saveOverridesToServer = useCallback((map: Map<string, TimelineOverride>) => {
@@ -283,7 +166,7 @@ const StudioApp: React.FC = () => {
     const merged = existing ? { ...existing, ...override } : override;
     map.set(namePath, merged);
     setOverrides(new Map(map));
-    seekRef.current?.(currentFrameRef.current);
+    seekRef.current?.(frameRef.current);
     saveOverridesToServer(map);
   }, [saveOverridesToServer]);
 
@@ -303,7 +186,7 @@ const StudioApp: React.FC = () => {
       map.set(namePath, timing as TimelineOverride);
     }
     setOverrides(new Map(map));
-    seekRef.current?.(currentFrameRef.current);
+    seekRef.current?.(frameRef.current);
     saveOverridesToServer(map);
   }, [saveOverridesToServer]);
 
@@ -313,7 +196,7 @@ const StudioApp: React.FC = () => {
     if (map) {
       map.delete(namePath);
       setOverrides(new Map(map));
-      seekRef.current?.(currentFrameRef.current);
+      seekRef.current?.(frameRef.current);
       saveOverridesToServer(map);
     }
   }, [saveOverridesToServer]);
@@ -323,14 +206,12 @@ const StudioApp: React.FC = () => {
     const map = w.__RENDIV_TIMELINE_OVERRIDES__ as Map<string, TimelineOverride> | undefined;
     if (map) map.clear();
     setOverrides(new Map());
-    seekRef.current?.(currentFrameRef.current);
+    seekRef.current?.(frameRef.current);
     fetch('/__rendiv_api__/timeline/overrides', { method: 'DELETE' }).catch(() => {});
   }, []);
 
-  const handleTimelineViewChange = useCallback((view: 'editor' | 'tree') => {
-    setTimelineView(view);
-    localStorage.setItem('rendiv-studio:timeline-view', view);
-  }, []);
+  // The edit, if the project has one. Also re-renders Root, so a composition's length follows its edit.
+  const { files: editFiles, loaded: editsLoaded } = useEditFiles();
 
   // Media info registry: reads from __RENDIV_MEDIA_INFO__ + listens for sync events
   useEffect(() => {
@@ -360,11 +241,12 @@ const StudioApp: React.FC = () => {
       // Debounced orphan pruning — wait for effects to settle
       if (pruneTimerRef.current) clearTimeout(pruneTimerRef.current);
       pruneTimerRef.current = setTimeout(() => {
-        const currentSelectedId = selectedIdRef.current;
+        // In the video, a shot's layers come and go with the playhead. Only by itself all of them are there.
+        const currentSelectedId = aloneRef.current;
         const overrideMap = w.__RENDIV_TIMELINE_OVERRIDES__ as Map<string, TimelineOverride> | undefined;
         const currentEntries = w.__RENDIV_TIMELINE_ENTRIES__ as Map<string, TimelineEntry> | undefined;
         const currentList = currentEntries ? Array.from(currentEntries.values()) : [];
-        if (overrideMap && overrideMap.size > 0 && currentSelectedId) {
+        if (overrideMap && overrideMap.size > 0 && currentSelectedId && currentList.length > 0) {
           const prefix = `${currentSelectedId}/`;
           const activeNamePaths = new Set(currentList.map((e) => e.namePath));
           let pruned = false;
@@ -389,9 +271,16 @@ const StudioApp: React.FC = () => {
     };
   }, []);
 
-  const handleTimelineSeek = useCallback((frame: number) => {
-    seekRef.current?.(frame);
-  }, []);
+  const layers = useMemo<LayerStore>(() => ({
+    entries: timelineEntries,
+    overrides,
+    mediaInfo,
+    onChange: handleOverrideChange,
+    onRemove: handleOverrideRemove,
+    onClear: handleOverridesClear,
+    onPositionReset: handlePositionReset,
+  }), [timelineEntries, overrides, mediaInfo, handleOverrideChange, handleOverrideRemove, handleOverridesClear, handlePositionReset]);
+  const handleAlone = useCallback((id: string | null) => { aloneRef.current = id; }, []);
 
   const registerComposition = useCallback((comp: CompositionEntry) => {
     setCompositions((prev) => {
@@ -421,19 +310,33 @@ const StudioApp: React.FC = () => {
     [compositions, registerComposition, unregisterComposition, selectedId, inputProps],
   );
 
+  // The composition that plays an edit has a room of its own. Which one it is shows as soon as it is on screen,
+  // and is remembered so the way back from a shot leads there.
+  const editInfo = useEditInfo();
+  const [editId, setEditId] = useState(() => localStorage.getItem('rendiv-studio:edit'));
+  // Between two rooms, or while a shot is broken, there may be no edit on screen. The last one still counts.
+  const editInfoRef = useRef(editInfo);
+  if (editInfo) editInfoRef.current = editInfo;
+  const lastEditInfo = editInfoRef.current;
+  /** True when no composition plays an edit. */
+  const [searched, setSearched] = useState(false);
+
   // Auto-select composition from URL hash, or fall back to first
   useEffect(() => {
     if (compositions.length === 0) return;
     if (selectedId !== null && compositions.some((c: CompositionEntry) => c.id === selectedId)) return;
+    // It may be a shot of the edit, which shows once the edit is known.
+    if (selectedId !== null && (!editsLoaded || (lastEditInfo ? Object.hasOwn(lastEditInfo.shots, selectedId) : editFiles.size > 0 && !searched))) return;
     // Hash composition no longer exists or no selection — fall back to first
     setSelectedId(compositions[0].id);
-  }, [compositions, selectedId]);
+  }, [compositions, selectedId, editsLoaded, editFiles, lastEditInfo, searched]);
 
   // Sync URL hash when selection changes
   useEffect(() => {
-    if (selectedId) {
-      window.location.hash = selectedId;
-    }
+    if (!selectedId) return;
+    // Another take is no step for the back button.
+    if (baseName(window.location.hash.slice(1)) === baseName(selectedId)) history.replaceState(null, '', `#${selectedId}`);
+    else window.location.hash = selectedId;
   }, [selectedId]);
 
   // Listen for browser back/forward navigation
@@ -449,16 +352,44 @@ const StudioApp: React.FC = () => {
   // Reset input props when switching compositions
   useEffect(() => {
     setInputProps({});
-    setPlaybackRate(1);
   }, [selectedId]);
 
   const selectedComposition = compositions.find((c) => c.id === selectedId) ?? null;
 
-  // Stable callback for sidebar selection (avoids re-creating on every render)
-  const handleSidebarSelect = useCallback((id: string) => {
-    setViewingAsset(null);
-    setSelectedId(id);
+  // --- Shots room and Edit room ---
+
+  const [memory] = useState(() => recallMemory(PROJECT_NAME));
+  const editRoomMemory = useRef(memory);
+  useLayoutEffect(() => {
+    // In the Shots room the edit may be there for the voice and the neighbours of a shot.
+    if (getEditInfo() && selectedId && (editId === null || !compositions.some((c) => c.id === editId)) && compositions.some((c) => c.id === selectedId)) setEditId(selectedId);
+  }, [editInfo, selectedId, editId, compositions]);
+  useEffect(() => {
+    if (editId !== null) localStorage.setItem('rendiv-studio:edit', editId);
+  }, [editId]);
+  const handleNoEdit = useCallback(() => {
+    setEditId(null);
+    localStorage.removeItem('rendiv-studio:edit');
   }, []);
+  const handleFindEdit = useCallback((id: string | null) => {
+    if (id === null) setSearched(true);
+    else setEditId(id);
+  }, []);
+  const inEditRoom = selectedComposition !== null && selectedId === editId;
+
+  const hasShots = lastEditInfo !== undefined && (Object.keys(lastEditInfo.shots).length > 0 || compositions.length > 1);
+  const handleShots = useCallback((open?: { clip: Selection }) => {
+    const clips = shotClips(placeSections(getEditInfo()!.sections));
+    const { frame } = editRoomMemory.current;
+    // The clip that was asked for, else the shot at the playhead, else the next one.
+    const found = open
+      ? clips.find(({ placed, clip }) => placed.edit.section === open.clip.section && clip.id === open.clip.id)
+      : clips.find(({ start, clip }) => frame < start + clip.len) ?? clips.at(-1);
+    editRoomMemory.current.open = found ? { section: found.placed.edit.section, id: found.clip.id } : null;
+    setSelectedId(found?.clip.shot ?? Object.keys(getEditInfo()!.shots)[0] ?? compositions.find((c) => c.id !== editId)!.id);
+  }, [compositions, editId]);
+  const hasRooms = editId !== null && compositions.some((c) => c.id === editId);
+  const handleEdit = useCallback(() => setSelectedId(editId), [editId]);
 
   // --- Render queue (server-driven) ---
 
@@ -499,27 +430,33 @@ const StudioApp: React.FC = () => {
     return () => { cancelled = true; clearTimeout(timeoutId); };
   }, []);
 
-  const [showRenderModal, setShowRenderModal] = useState(false);
+  /** What the export dialog is open for. */
+  const [exporting, setExporting] = useState<{ composition: CompositionEntry; props: Record<string, unknown>; frame: number } | null>(null);
+  const handleExport = useCallback((composition: CompositionEntry, props: Record<string, unknown>) => {
+    setExporting({ composition, props, frame: Math.min(frameRef.current, composition.durationInFrames - 1) });
+  }, []);
 
-  const handleOpenRenderModal = useCallback(() => {
-    if (!selectedComposition) return;
-    setShowRenderModal(true);
-  }, [selectedComposition]);
+  const openPanel = useCallback((panel: Panel | null) => {
+    setRightPanel(panel);
+    localStorage.setItem('rendiv-studio:right-panel', panel ?? '');
+  }, []);
 
-  const handleAddRender = useCallback((settings: RenderSettings) => {
-    if (!selectedComposition) return;
-    setShowRenderModal(false);
+  const handleAddRender = async (settings: RenderSettings) => {
+    const { composition, props } = exporting!;
+    setExporting(null);
+    // The export reads the edit from its files.
+    await editStore.saved();
     fetch('/__rendiv_api__/render/queue', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        compositionId: selectedComposition.id,
-        compositionName: selectedComposition.id,
+        compositionId: composition.id,
+        compositionName: composition.id,
         renderType: settings.renderType,
         codec: settings.codec,
         outputPath: settings.outputPath,
-        inputProps: { ...selectedComposition.defaultProps, ...inputProps },
-        totalFrames: settings.renderType === 'still' ? 1 : selectedComposition.durationInFrames,
+        inputProps: { ...composition.defaultProps, ...props },
+        totalFrames: settings.renderType === 'still' ? 1 : composition.durationInFrames,
         crf: settings.crf,
         concurrency: settings.concurrency,
         imageFormat: settings.imageFormat,
@@ -531,9 +468,8 @@ const StudioApp: React.FC = () => {
         frame: settings.frame,
       }),
     });
-    setRightPanel('queue');
-    localStorage.setItem('rendiv-studio:right-panel-tab', 'queue');
-  }, [selectedComposition, inputProps]);
+    openPanel('queue');
+  };
 
   const handleCancelJob = useCallback((jobId: string) => {
     fetch(`/__rendiv_api__/render/queue/${jobId}/cancel`, { method: 'POST' });
@@ -557,20 +493,6 @@ const StudioApp: React.FC = () => {
     // Server will restart in workspace picker mode; Vite HMR will reconnect + reload
   }, []);
 
-  const handleTogglePanel = useCallback(() => {
-    setRightPanel((prev) => {
-      if (prev !== null) {
-        // Close panel
-        localStorage.setItem('rendiv-studio:right-panel', '');
-        return null;
-      }
-      // Open to last active tab (default 'queue')
-      const tab = (localStorage.getItem('rendiv-studio:right-panel-tab') as 'queue' | 'agent') || 'queue';
-      localStorage.setItem('rendiv-studio:right-panel', tab);
-      return tab;
-    });
-  }, []);
-
   const queueCount = renderJobs.filter((j) =>
     j.status === 'queued' || j.status === 'bundling' || j.status === 'rendering' || j.status === 'encoding'
   ).length;
@@ -583,70 +505,65 @@ const StudioApp: React.FC = () => {
   return (
     <div style={layoutStyles.root}>
       <style dangerouslySetInnerHTML={{ __html: scrollbarCSS }} />
-      <TopBar
-        composition={selectedComposition}
-        entryPoint={ENTRY_POINT}
-        onRender={handleOpenRenderModal}
-        queueCount={queueCount}
-        panelOpen={rightPanel !== null}
-        onTogglePanel={handleTogglePanel}
-        workspaceDir={WORKSPACE_DIR}
-        onBackToWorkspace={handleBackToWorkspace}
-      />
-
       <div style={layoutStyles.body}>
-        <Sidebar
-          compositions={compositions}
-          selectedId={selectedId}
-          onSelect={handleSidebarSelect}
-          selectedAssetPath={viewingAsset?.path ?? null}
-          onAssetSelect={setViewingAsset}
-        />
-
-        {viewingAsset ? (
-          <AssetPreview
-            asset={viewingAsset}
-            onClose={() => setViewingAsset(null)}
-          />
-        ) : selectedComposition ? (
-          <ErrorBoundary fallbackLabel="Composition">
-            <Preview
+        <ErrorBoundary key={inEditRoom ? 'edit' : 'shots'} fallbackLabel="Studio">
+          {inEditRoom ? (
+            <EditRoom
               composition={selectedComposition}
               inputProps={inputProps}
-              playbackRate={playbackRate}
-              onPlaybackRateChange={setPlaybackRate}
-              onInputPropsChange={setInputProps}
-              onFrameUpdate={setCurrentFrame}
-              seekRef={seekRef}
-              overrides={overrides}
-              onOverrideChange={handleOverrideChange}
-              onPositionReset={handlePositionReset}
-              timelineEntries={timelineEntries}
+              projectName={PROJECT_NAME}
+              memory={editRoomMemory}
+              active={!exporting}
+              queueCount={queueCount}
+              onShots={hasShots ? handleShots : undefined}
+              onExport={() => handleExport(selectedComposition, inputProps)}
+              onPanel={openPanel}
+              onBackToWorkspace={WORKSPACE_DIR ? handleBackToWorkspace : undefined}
+              onNoEdit={handleNoEdit}
             />
-          </ErrorBoundary>
-        ) : (
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: colors.textSecondary }}>
-            {compositions.length === 0 ? 'Loading compositions...' : 'Select a composition'}
-          </div>
-        )}
+          ) : (
+            <ShotsRoom
+              compositions={compositions}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              editId={editId}
+              info={lastEditInfo}
+              hasEditFiles={editFiles.size > 0}
+              onFindEdit={handleFindEdit}
+              inputProps={inputProps}
+              onInputPropsChange={setInputProps}
+              projectName={PROJECT_NAME}
+              entryPoint={ENTRY_POINT}
+              memory={editRoomMemory}
+              active={!exporting}
+              queueCount={queueCount}
+              covered={rightPanel !== null}
+              layers={layers}
+              onAlone={handleAlone}
+              seekRef={seekRef}
+              frameRef={frameRef}
+              onEdit={hasRooms ? handleEdit : undefined}
+              onExport={handleExport}
+              onPanel={openPanel}
+              onBackToWorkspace={WORKSPACE_DIR ? handleBackToWorkspace : undefined}
+            />
+          )}
+        </ErrorBoundary>
+        <CodeProblem />
 
-        {/* Right panel — tabbed: Queue / Agent */}
+        {/* Right panel — tabbed: Queue / Terminal */}
         {rightPanel !== null && (
-          <div style={{ ...rightPanelStyle, width: rightPanelWidth, minWidth: 280 }}>
+          <div className="er-side-panel" style={{ ...rightPanelStyle, width: rightPanelWidth, minWidth: 280 }}>
             <div
               style={panelResizeHandleStyle}
               onMouseDown={handlePanelResizeMouseDown}
             />
             <div style={tabBarStyle}>
               <div style={{ display: 'flex', gap: 2, padding: 2, backgroundColor: colors.bg, borderRadius: 6 }}>
-                {(['queue', 'agent'] as const).map((tab) => (
+                {(['queue', 'terminal'] as const).map((tab) => (
                   <button
                     key={tab}
-                    onClick={() => {
-                      setRightPanel(tab);
-                      localStorage.setItem('rendiv-studio:right-panel', tab);
-                      localStorage.setItem('rendiv-studio:right-panel-tab', tab);
-                    }}
+                    onClick={() => openPanel(tab)}
                     style={{
                       padding: '3px 10px',
                       fontSize: 11,
@@ -659,7 +576,7 @@ const StudioApp: React.FC = () => {
                       fontFamily: fonts.sans,
                     }}
                   >
-                    {tab === 'queue' ? 'Queue' : 'Agent'}
+                    {tab === 'queue' ? 'Queue' : 'Terminal'}
                     {tab === 'queue' && queueCount > 0 && (
                       <span style={{ marginLeft: 4, color: colors.accent, fontWeight: 600 }}>({queueCount})</span>
                     )}
@@ -668,10 +585,7 @@ const StudioApp: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setRightPanel(null);
-                  localStorage.setItem('rendiv-studio:right-panel', '');
-                }}
+                onClick={() => openPanel(null)}
                 style={tabCloseStyle}
                 title="Close panel"
               >
@@ -687,57 +601,12 @@ const StudioApp: React.FC = () => {
                 onClear={handleClearFinished}
               />
             </div>
-            <div style={{ display: rightPanel === 'agent' ? 'flex' : 'none', flex: 1, flexDirection: 'column' as const, overflow: 'hidden' }}>
-              <Terminal open={rightPanel === 'agent'} />
+            <div style={{ display: rightPanel === 'terminal' ? 'flex' : 'none', flex: 1, flexDirection: 'column' as const, overflow: 'hidden' }}>
+              <Terminal open={rightPanel === 'terminal'} />
             </div>
           </div>
         )}
       </div>
-
-      {/* Timeline — full-width resizable row (hidden when previewing an asset) */}
-      {selectedComposition && !viewingAsset && (
-        <div style={{ ...layoutStyles.timeline, height: timelineHeight }}>
-          <div
-            style={layoutStyles.timelineResizeHandle}
-            onMouseDown={handleResizeMouseDown}
-          />
-          <div style={{ flex: 1, overflow: 'auto' }}>
-            {timelineView === 'editor' ? (
-              <TimelineEditor
-                entries={timelineEntries}
-                currentFrame={currentFrame}
-                totalFrames={selectedComposition.durationInFrames}
-                fps={selectedComposition.fps}
-                compositionName={selectedComposition.id}
-                onSeek={handleTimelineSeek}
-                overrides={overrides}
-                onOverrideChange={handleOverrideChange}
-                onOverrideRemove={handleOverrideRemove}
-                onOverridesClear={handleOverridesClear}
-                view={timelineView}
-                onViewChange={handleTimelineViewChange}
-                mediaInfo={mediaInfo}
-              />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '4px 8px', backgroundColor: colors.surface }}>
-                  <ViewToggle view={timelineView} onChange={handleTimelineViewChange} />
-                </div>
-                <div style={{ flex: 1, overflow: 'auto' }}>
-                  <Timeline
-                    entries={timelineEntries}
-                    currentFrame={currentFrame}
-                    totalFrames={selectedComposition.durationInFrames}
-                    fps={selectedComposition.fps}
-                    onSeek={handleTimelineSeek}
-                    compositionName={selectedComposition.id}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Hidden: render Root to trigger composition registration via useEffect */}
       <CompositionManagerContext.Provider value={managerValue}>
@@ -748,13 +617,13 @@ const StudioApp: React.FC = () => {
         </ErrorBoundary>
       </CompositionManagerContext.Provider>
 
-      {showRenderModal && selectedComposition && (
+      {exporting && (
         <RenderSettingsModal
-          composition={selectedComposition}
-          inputProps={inputProps}
-          currentFrame={currentFrame}
+          composition={exporting.composition}
+          inputProps={exporting.props}
+          currentFrame={exporting.frame}
           onSubmit={handleAddRender}
-          onClose={() => setShowRenderModal(false)}
+          onClose={() => setExporting(null)}
         />
       )}
     </div>
@@ -797,9 +666,14 @@ const tabCloseStyle: React.CSSProperties = {
   padding: '2px 4px',
 };
 
+const started = new WeakSet<HTMLElement>();
+
 export function createStudioApp(container: HTMLElement | null): void {
   if (!container) {
     throw new Error('Rendiv Studio: Could not find #root element');
   }
+  // Runs again after some hot updates. The Studio stays as it is.
+  if (started.has(container)) return;
+  started.add(container);
   createRoot(container).render(<StudioApp />);
 }

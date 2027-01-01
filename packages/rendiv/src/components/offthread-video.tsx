@@ -12,6 +12,7 @@ import { CompositionContext } from '../context/CompositionContext';
 import { RendivEnvironmentContext } from '../context/RendivEnvironmentContext';
 import { holdRender, releaseRender } from '../delay-render';
 import { computeLoopStartFrames } from '../compute-loop-offsets';
+import { ClipSoundContext, registerSound } from '../clip-sound';
 import { Video } from './Video';
 
 export interface OffthreadVideoProps {
@@ -50,6 +51,7 @@ export function OffthreadVideo({
   const sequence = useContext(SequenceContext);
   const composition = useContext(CompositionContext);
   const { environment } = useContext(RendivEnvironmentContext);
+  const clipSound = useContext(ClipSoundContext);
 
   const isRendering = environment === 'rendering';
   const fps = composition?.fps ?? 30;
@@ -70,26 +72,9 @@ export function OffthreadVideo({
   useEffect(() => {
     if (!isRendering) return;
     if (muted || volume === 0) return;
-    if (typeof window === 'undefined') return;
-    const w = window as unknown as Record<string, unknown>;
-    if (!w.__RENDIV_AUDIO_SOURCES__) {
-      w.__RENDIV_AUDIO_SOURCES__ = new Map<string, unknown>();
-    }
-    const sources = w.__RENDIV_AUDIO_SOURCES__ as Map<string, unknown>;
-    const startFrames = computeLoopStartFrames(sequence.accumulatedOffset, sequence.loopStack, compositionDuration);
-    for (const startFrame of startFrames) {
-      const key = `video|${src}|${startFrame}|${effectiveDuration}|${startFrom}|${volume}|${effectiveRate}`;
-      sources.set(key, {
-        type: 'video' as const,
-        src,
-        startAtFrame: startFrame,
-        durationInFrames: effectiveDuration,
-        startFrom,
-        volume,
-        playbackRate: effectiveRate,
-      });
-    }
-  }, [isRendering, src, sequence.accumulatedOffset, sequence.loopStack, compositionDuration, effectiveDuration, startFrom, volume, effectiveRate, muted]);
+    const starts = computeLoopStartFrames(sequence.accumulatedOffset, sequence.loopStack, compositionDuration);
+    registerSound({ type: 'video', src, durationInFrames: effectiveDuration, startFrom, volume, playbackRate: effectiveRate }, starts, clipSound);
+  }, [isRendering, src, sequence.accumulatedOffset, sequence.loopStack, compositionDuration, effectiveDuration, startFrom, volume, effectiveRate, muted, clipSound]);
 
   if (!isRendering) {
     return (

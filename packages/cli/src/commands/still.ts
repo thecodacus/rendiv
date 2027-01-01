@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Command } from 'commander';
 import { bundle } from '@rendiv/bundler';
 import { renderStill, selectComposition, closeBrowser } from '@rendiv/renderer';
@@ -21,8 +22,9 @@ export const stillCommand = new Command('still')
   }) => {
     const spinner = ora('Bundling project...').start();
 
+    let bundlePath: string | undefined;
     try {
-      const bundlePath = await bundle({ entryPoint: entry });
+      bundlePath = await bundle({ entryPoint: entry });
 
       spinner.text = 'Fetching composition metadata...';
       const inputProps = JSON.parse(options.props);
@@ -48,5 +50,6 @@ export const stillCommand = new Command('still')
       process.exitCode = 1;
     } finally {
       await closeBrowser();
+      if (bundlePath) fs.rmSync(bundlePath, { recursive: true, force: true });
     }
   });

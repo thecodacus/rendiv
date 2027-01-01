@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Command } from 'commander';
 import { bundle } from '@rendiv/bundler';
 import { renderMedia, selectComposition, closeBrowser } from '@rendiv/renderer';
@@ -82,9 +83,10 @@ export const renderCommand = new Command('render')
     const spinner = ora('Bundling project...').start();
     const profiling = options.profiling ?? false;
 
+    let bundlePath: string | undefined;
     try {
       // 1. Bundle
-      const bundlePath = await bundle({
+      bundlePath = await bundle({
         entryPoint: entry,
         onProgress: (p) => {
           if (p < 1) spinner.text = `Bundling... ${Math.round(p * 100)}%`;
@@ -97,15 +99,14 @@ export const renderCommand = new Command('render')
       const inputProps = JSON.parse(options.props);
       const composition = await selectComposition(bundlePath, compositionId, inputProps);
 
-      const totalFrames = composition.durationInFrames;
-      spinner.text = `Rendering ${totalFrames} frames at ${composition.fps}fps (${composition.width}x${composition.height})...`;
-
       // Parse frame range
       let frameRange: [number, number] | undefined;
       if (options.frames) {
         const [start, end] = options.frames.split('-').map(Number);
         frameRange = [start, end];
       }
+      const totalFrames = frameRange ? frameRange[1] - frameRange[0] + 1 : composition.durationInFrames;
+      spinner.text = `Rendering ${totalFrames} frames at ${composition.fps}fps (${composition.width}x${composition.height})...`;
 
       // 3. Render
       const result = await renderMedia({
@@ -134,7 +135,7 @@ export const renderCommand = new Command('render')
             }
             spinner.text = text;
           } else if (progress < 1) {
-            spinner.text = 'Encoding video with FFmpeg...';
+            spinner.text = `Encoding video with FFmpeg... ${Math.round((progress - 0.9) * 1000)}%`;
           }
         },
       });
@@ -151,5 +152,6 @@ export const renderCommand = new Command('render')
       process.exitCode = 1;
     } finally {
       await closeBrowser();
+      if (bundlePath) fs.rmSync(bundlePath, { recursive: true, force: true });
     }
   });

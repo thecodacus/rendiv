@@ -1,0 +1,22 @@
+{
+  "section": "Intro",
+  "tracks": {
+    "V2": [
+      {"id": "c05", "shot": "Note", "at": 213, "len": 45}
+    ],
+    "V1": [
+      {"id": "c01", "shot": "MoonTitle", "at": 0, "len": 73},
+      {"id": "c02", "file": "footage/phases.mp4", "at": 73, "len": 35, "in": 60},
+      {"id": "c03", "shot": "Sunrise", "at": 108, "len": 57},
+      {"id": "c04", "shot": "DayCounter", "at": 165, "len": 95}
+    ],
+    "VO": [
+      {"id": "v01", "file": "voice/intro.mp3", "at": 0, "len": 257, "words": "voice/intro.json"}
+    ],
+    "FX": [
+      {"id": "s01", "file": "sounds/whoosh.mp3", "at": 73, "len": 15, "with": "c02", "volume": 60},
+      {"id": "s02", "file": "sounds/pop.mp3", "at": 165, "len": 6, "with": "c04"}
+    ],
+    "MU": []
+  }
+}

@@ -14,7 +14,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "INTER-LICENSE.txt"
   ],
   "scripts": {
     "build": "vite build",

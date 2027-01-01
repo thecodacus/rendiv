@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <defs>
+    <radialGradient id="sea" cx="0.36" cy="0.32" r="0.8"><stop offset="0" stop-color="#5fa8e6"/><stop offset="0.6" stop-color="#1f5fa8"/><stop offset="1" stop-color="#0a2242"/></radialGradient>
+    <clipPath id="disc"><circle cx="960" cy="540" r="380"/></clipPath>
+  </defs>
+  <rect width="1920" height="1080" fill="#080b14"/>
+  <circle cx="960" cy="540" r="404" fill="#5fa8e6" opacity="0.12"/>
+  <circle cx="960" cy="540" r="380" fill="url(#sea)"/>
+  <g clip-path="url(#disc)" fill="#5c9a5e">
+    <path d="M700 300c90-60 190-40 210 20s-60 70-50 130 90 40 80 120-120 150-160 90-10-120-70-160-90-140-10-200z"/>
+    <path d="M1080 250c80-10 220 40 260 140s-40 120-110 110-60 90-130 70-90-90-50-160-50-150 30-160z"/>
+    <path d="M1000 680c70-30 170 0 160 80s-110 160-160 110-70-160 0-190z"/>
+  </g>
+  <g clip-path="url(#disc)" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" opacity="0.55">
+    <path d="M620 430c140-40 220 30 360-10"/><path d="M1010 620c120-30 200 20 330-20"/><path d="M730 800c90 20 160-20 260 0"/>
+  </g>
+</svg>

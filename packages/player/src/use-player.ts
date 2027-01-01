@@ -4,6 +4,8 @@ export interface UsePlayerOptions {
   fps: number;
   durationInFrames: number;
   loop: boolean;
+  inFrame: number;
+  outFrame: number;
   playbackRate: number;
   autoPlay: boolean;
 }
@@ -18,7 +20,7 @@ export interface UsePlayerReturn {
 }
 
 export function usePlayer(options: UsePlayerOptions): UsePlayerReturn {
-  const { fps, durationInFrames, loop, playbackRate, autoPlay } = options;
+  const { fps, durationInFrames, loop, inFrame, outFrame, playbackRate, autoPlay } = options;
 
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(autoPlay);
@@ -66,11 +68,11 @@ export function usePlayer(options: UsePlayerOptions): UsePlayerReturn {
         newFrame += 1;
         advanced = true;
 
-        if (newFrame >= durationInFrames) {
+        if (newFrame > outFrame) {
           if (loop) {
-            newFrame = 0;
+            newFrame = inFrame;
           } else {
-            newFrame = durationInFrames - 1;
+            newFrame = outFrame;
             setPlaying(false);
             break;
           }
@@ -87,7 +89,7 @@ export function usePlayer(options: UsePlayerOptions): UsePlayerReturn {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, fps, playbackRate, loop, durationInFrames]);
+  }, [playing, fps, playbackRate, loop, inFrame, outFrame]);
 
   return { frame, playing, play, pause, toggle, seekTo };
 }

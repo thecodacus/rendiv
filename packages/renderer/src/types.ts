@@ -15,7 +15,7 @@ export interface AudioSourceInfo {
   src: string;
   /** Absolute frame where this audio starts in the composition timeline */
   startAtFrame: number;
-  /** How many frames this audio plays for */
+  /** How many frames this audio plays for. Infinity: to the end */
   durationInFrames: number;
   /** Frame offset into the source file to start from */
   startFrom: number;
@@ -23,4 +23,8 @@ export interface AudioSourceInfo {
   volume: number;
   /** Playback speed multiplier */
   playbackRate: number;
+  /** Frames of the composition over which it becomes loud. */
+  fadeIn?: { from: number; frames: number };
+  /** Frames of the composition over which it becomes silent. */
+  fadeOut?: { from: number; frames: number };
 }

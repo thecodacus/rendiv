@@ -1,9 +1,12 @@
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFile, writeFile, unlink, readdir, stat as fsStat, mkdir, rename, rmdir } from 'node:fs/promises';
+import { readFile, writeFile, unlink, readdir, rm, stat as fsStat, mkdir, rename, rmdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { join, resolve, relative, normalize } from 'node:path';
+import { Agent, type AgentRequest } from './agent.js';
+import { EDIT_FILE, EditFiles } from './edit-files.js';
+import { ShotFiles, SOURCE_FILE } from './shot-files.js';
 
 export interface StudioPluginOptions {
   studioHtmlFileName: string;
@@ -33,6 +36,9 @@ interface RenderProfileData {
 
 interface ServerRenderJob {
   id: string;
+  /** Folder of its project. The list outlives a switch to another project of the workspace. */
+  project: string;
+  entryPoint: string;
   compositionId: string;
   compositionName: string;
   renderType: 'video' | 'still';
@@ -134,10 +140,14 @@ function sanitizeFilename(name: string): string {
   return sanitized;
 }
 
-function processQueue(entryPoint: string): void {
+/** The jobs of the project that is open. */
+const ownJobs = () => renderJobs.filter((job) => job.project === process.cwd());
+
+/** Starts the next job of the open project. Those of other projects wait until theirs is open, because a bundle is made in its folder. */
+function processQueue(): void {
   if (activeJobId) return;
 
-  const nextJob = renderJobs.find((j) => j.status === 'queued');
+  const nextJob = ownJobs().find((j) => j.status === 'queued');
   if (!nextJob) return;
 
   activeJobId = nextJob.id;
@@ -151,14 +161,15 @@ function processQueue(entryPoint: string): void {
 
   (async () => {
     updateJob({ status: 'bundling', progress: 0 });
+    let bundlePath: string | undefined;
 
     try {
       const { bundle } = await import('@rendiv/bundler');
       const { selectComposition, renderMedia, renderStill, closeBrowser } = await import('@rendiv/renderer');
 
       // Step 1: Bundle
-      const bundlePath = await bundle({
-        entryPoint,
+      bundlePath = await bundle({
+        entryPoint: nextJob.entryPoint,
         onProgress: (p: number) => {
           updateJob({ progress: p });
         },
@@ -183,7 +194,7 @@ function processQueue(entryPoint: string): void {
         await renderStill({
           serveUrl: bundlePath,
           composition,
-          output: nextJob.outputPath,
+          output: resolve(nextJob.project, nextJob.outputPath),
           frame: nextJob.frame ?? 0,
           inputProps: nextJob.inputProps,
           imageFormat: nextJob.imageFormat,
@@ -203,7 +214,7 @@ function processQueue(entryPoint: string): void {
           composition,
           serveUrl: bundlePath,
           codec: nextJob.codec,
-          outputLocation: nextJob.outputPath,
+          outputLocation: resolve(nextJob.project, nextJob.outputPath),
           inputProps: nextJob.inputProps,
           concurrency: nextJob.concurrency,
           imageFormat: nextJob.imageFormat,
@@ -224,7 +235,7 @@ function processQueue(entryPoint: string): void {
                 estimatedRemainingMs,
               });
             } else if (progress < 1) {
-              updateJob({ status: 'encoding' });
+              updateJob({ status: 'encoding', progress });
             }
           },
           cancelSignal: abortController.signal,
@@ -252,9 +263,11 @@ function processQueue(entryPoint: string): void {
         // ignore cleanup errors
       }
     } finally {
+      // It holds a copy of the public folder
+      if (bundlePath) await rm(bundlePath, { recursive: true, force: true }).catch((err) => console.warn('[rendiv] Could not delete the bundle:', err));
       activeJobId = null;
       activeAbortController = null;
-      processQueue(entryPoint);
+      processQueue();
     }
   })();
 }
@@ -287,9 +300,111 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
     await writeFile(overridesFile, JSON.stringify(data, null, 2));
   }
 
+  let editFiles: EditFiles;
+
   return {
     name: 'rendiv-studio',
+
+    // Tells the page which file each component comes from. Runs after the React plugin, which has found them all.
+    transform(code, id) {
+      const file = relative(process.cwd(), id.split('?')[0]);
+      if (file.startsWith('..') || file.includes('node_modules') || !code.includes('$RefreshReg$(')) return;
+      // It also finds constants that only look like components, and a number or a text cannot be a key.
+      const mark = `;if (Object($1) === $1) (window.__RENDIV_SOURCES__ ??= new WeakMap()).set($1, ${JSON.stringify(file)});`;
+      return { code: code.replace(/^\$RefreshReg\$\((\w+), .*\);?$/gm, `$&${mark.replaceAll('$1', '$$1')}`), map: null };
+    },
+
+    // An edit file reaches the page as data, never as a hot update or a reload.
+    async hotUpdate({ file, type, server }) {
+      if (!file.endsWith(EDIT_FILE)) {
+        // The page may have the text of this file open.
+        if (this.environment.name === 'client' && SOURCE_FILE.test(file)) {
+          server.ws.send({ type: 'custom', event: 'rendiv:source-file', data: { file: relative(process.cwd(), file) } });
+        }
+        return;
+      }
+      if (this.environment.name === 'client' && type !== 'delete' && editFiles.paths().includes(file)) {
+        const text = await editFiles.outsideChange(file);
+        if (text !== null) {
+          server.ws.send({ type: 'custom', event: 'rendiv:edit-file', data: { file: relative(process.cwd(), file), text } });
+        }
+      }
+      return [];
+    },
+
     configureServer(server) {
+      editFiles = new EditFiles(server);
+      // Exports that were waiting when this project was left.
+      processQueue();
+
+      // Edit file API endpoints
+      server.middlewares.use((req, res, next) => {
+        if (req.url !== '/__rendiv_api__/edits') return next();
+
+        // GET /edits: all edit files of the project, as text
+        if (req.method === 'GET') {
+          editFiles.list().then((files) => {
+            jsonResponse(res, { files: files.map((f) => ({ ...f, file: relative(process.cwd(), f.file) })) });
+          }).catch((err) => {
+            jsonResponse(res, { error: String(err) }, 500);
+          });
+          return;
+        }
+
+        // PUT /edits: save one file. 409 with the text on disk when it was changed by someone else.
+        if (req.method === 'PUT') {
+          readBody(req).then(async (raw) => {
+            const { file, text, base } = JSON.parse(raw);
+            const { conflict } = await editFiles.save(file, text, base);
+            if (conflict === undefined) jsonResponse(res, { ok: true });
+            else jsonResponse(res, { text: conflict }, 409);
+          }).catch((err) => {
+            jsonResponse(res, { error: String(err) }, 500);
+          });
+          return;
+        }
+
+        next();
+      });
+
+      // Source files of shots
+      const shotFiles = new ShotFiles(server);
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0];
+        const answer = (result: Promise<object>) => {
+          result.then((data) => jsonResponse(res, data), (err: Error) => jsonResponse(res, { error: err.message }, 400));
+        };
+        // GET /source?file=: the text of a file, and its mistake if it has one
+        if (req.method === 'GET' && path === '/__rendiv_api__/source') {
+          return answer(shotFiles.read(new URL(req.url!, 'http://localhost').searchParams.get('file') ?? ''));
+        }
+        // PUT /source: save a file
+        if (req.method === 'PUT' && path === '/__rendiv_api__/source') {
+          return answer(readBody(req).then((raw) => {
+            const { file, text, base } = JSON.parse(raw);
+            return shotFiles.save(file, text, base);
+          }));
+        }
+        // PUT /shots: a new take of a shot, or a new shot beside another one
+        if (req.method === 'PUT' && path === '/__rendiv_api__/shots') {
+          return answer(readBody(req).then(async (raw) => {
+            const { file, name, length, words } = JSON.parse(raw);
+            if (name === undefined) return { name: await shotFiles.newTake(file) };
+            await shotFiles.newShot(file, name, length, words);
+            return { name };
+          }));
+        }
+        next();
+      });
+
+      // The agent of the Shots room
+      const agent = new Agent((state) => server.ws.send({ type: 'custom', event: 'rendiv:agent', data: state }));
+      server.ws.on('rendiv:agent-state', (_data, client) => client.send('rendiv:agent', agent.getState()));
+      server.ws.on('rendiv:agent-ask', (request: AgentRequest) => void agent.ask(request));
+      server.ws.on('rendiv:agent-answer', ({ id, allow }: { id: string; allow: boolean }) => agent.answer(id, allow));
+      server.ws.on('rendiv:agent-stop', () => agent.stop());
+      server.httpServer?.on('close', () => agent.stop());
+
       // Timeline override API endpoints
       server.middlewares.use((req, res, next) => {
         // GET /timeline/overrides — read all overrides
@@ -437,14 +552,14 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
       server.middlewares.use((req, res, next) => {
         // GET /queue — return all jobs
         if (req.method === 'GET' && req.url === '/__rendiv_api__/render/queue') {
-          jsonResponse(res, { jobs: renderJobs });
+          jsonResponse(res, { jobs: ownJobs() });
           return;
         }
 
         // POST /queue/clear — clear finished jobs (must be before :id/cancel match)
         if (req.method === 'POST' && req.url === '/__rendiv_api__/render/queue/clear') {
           renderJobs = renderJobs.filter((j) =>
-            j.status !== 'done' && j.status !== 'error' && j.status !== 'cancelled'
+            j.project !== process.cwd() || (j.status !== 'done' && j.status !== 'error' && j.status !== 'cancelled')
           );
           jsonResponse(res, { ok: true });
           return;
@@ -456,6 +571,8 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
             const body = JSON.parse(raw);
             const job: ServerRenderJob = {
               id: String(nextJobId++),
+              project: process.cwd(),
+              entryPoint,
               compositionId: body.compositionId,
               compositionName: body.compositionName ?? body.compositionId,
               renderType: body.renderType ?? 'video',
@@ -477,7 +594,7 @@ export function rendivStudioPlugin(options: StudioPluginOptions): Plugin {
               frame: body.frame != null ? Number(body.frame) : undefined,
             };
             renderJobs.push(job);
-            processQueue(entryPoint);
+            processQueue();
             jsonResponse(res, { job });
           });
           return;

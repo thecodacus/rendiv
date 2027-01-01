@@ -16,17 +16,84 @@ npx rendiv studio src/index.tsx --port 4000
 
 ## Features
 
-- **Live preview** of all registered compositions
-- **Interactive timeline editor** — drag to reposition and resize sequences, multi-track z-ordering
-- **Playback controls** with keyboard shortcuts (Space to play/pause, arrow keys to step)
-- **Frame-by-frame scrubbing** via the timeline
-- **Composition sidebar** with folder support
-- **JSON-based props editor** for parameterized compositions
-- **Hot module reload** on every file save
+- **Shots room**: see one shot, ask Claude Code to change it, edit its code and its props
+- **Edit room**: cut shots, clips, voice, sounds and music into a video, for projects with an edit file
+- **Layers**: drag to reposition and resize sequences, multi-track z-ordering
+- **Hot module reload** on every file save, without losing your place
 - **Server-side render queue** that persists across page refreshes
-- **One-click render trigger** — select codec, quality, and output path from the UI
-- **Integrated agent terminal** — launch Claude Code or any CLI agent directly in Studio
-- **Multi-project workspace mode** — manage multiple projects from a single Studio instance
+- **Terminal** with Claude Code or any CLI agent
+- **Multi-project workspace mode** to manage several projects from one Studio
+
+## The Shots Room
+
+The list on the left has every shot, by section of the edit. Compositions that are not part of an edit are listed by folder.
+The picture is in the middle. Below it is the shot at its place in the video, with its neighbours, the voice and its words.
+A shot that is in no edit shows its layers there instead.
+
+The panel on the right has three tabs:
+
+- **Ask** sends a request to Claude Code, which runs in your project with your own settings and permissions. It is told which
+  shot, which spoken words and which frame you are looking at. When it needs a permission, the panel shows exactly what it
+  wants to do, and you allow it or not. Every shot has its own conversation. Claude Code has to be installed and signed in.
+- **Code** is the file of the shot. `⌘S` saves. Code with a mistake is not written, so the picture keeps the last good
+  version. If the agent changed the file meanwhile, both changes are merged. Where they touch the same lines, you pick.
+- **Props** has a control for every value in the shot's `defaultProps`. For a shot in an edit, changes are saved in its clip.
+
+"…" has the rest: files, layers, moving things in the picture, speed, the render queue, the terminal and the render command.
+
+### Shots and Takes
+
+A shot of an edit is a file that exports its length and one component:
+
+```tsx
+// src/shots/Counter.tsx
+/** Counts up. This sentence shows above the conversation. */
+export const defaultProps = { to: 12 };
+export const durationInFrames = ({ to }: typeof defaultProps) => 8 + to * 3; // or just a number
+export const Counter: React.FC<typeof defaultProps> = ({ to }) => { /* … */ };
+```
+
+`shotsFrom` makes the list of shots from the files in a folder:
+
+```ts
+// src/shots/index.ts
+import { shotsFrom } from '@rendiv/core';
+
+export const shots = shotsFrom(import.meta.glob('./*.tsx', { eager: true }));
+```
+
+Another take is a file beside it, `Counter.take2.tsx`, with the same exports. The clip says which one plays:
+`{ "id": "c04", "shot": "Counter.take2", "at": 0, "len": 44 }`. A list of shots written by hand works too, but new files
+have to be added to it by hand.
+
+`examples/edit-demo` is a small project made this way.
+
+## The Edit Room
+
+A composition that renders `<Edit data={sections} shots={shots} />` opens in the Edit room. Every section is an `.edit.json`
+file with one line per clip, and what you do in the room is saved there. When a shot becomes longer than its clip, the room
+asks whether to make room for it or to keep the cut.
+
+The room needs a `@rendiv/core` and `@rendiv/player` newer than 0.2.6 in the project. Projects with an older version open in the
+Shots room and play and export as before.
+
+The settings of a clip say how it comes in and how it ends:
+
+| In the file | What it does |
+|---|---|
+| `"enter": "fade"` | Transition of 12 frames over the clip before it: `fade`, `slide`, `wipe` or `clock-wipe` |
+| `"fadeOut": 20` | A picture disappears, or a sound becomes silent, in its last 20 frames |
+| `"fadeIn": 20` | A sound becomes loud in its first 20 frames |
+
+**Captions** shows the words of the voice on the picture. It needs voice clips with `words`, the path of a Whisper
+transcript with word times. The switch is `"captions": true` in the edit file. They bring their own font (Inter), so a
+preview and an export look the same on every machine, for Latin, Greek and Cyrillic letters. To change how they look:
+
+```tsx
+<Edit data={sections} shots={shots} captionStyle={{ color: '#ffd84d', fontSize: 72 }} />
+```
+
+**Export** renders the whole edit as it plays, with its sound. A shot with an error stops the export, and the queue shows the error.
 
 ## How It Works
 
@@ -36,9 +103,9 @@ npx rendiv studio src/index.tsx --port 4000
 4. The timeline and playback controls manipulate the `TimelineContext` frame value
 5. Rendering is dispatched to the server-side render queue, which uses `@rendiv/renderer` under the hood
 
-## Interactive Timeline Editor
+## Layers
 
-The timeline at the bottom of Studio is a fully interactive editor. You can visually rearrange sequences without changing code — overrides are stored in a `timeline-overrides.json` file at your project root.
+Layers is the timeline of one composition by itself, with every sequence in it. It is open for shots that are in no edit, and in "…" for the others. You can visually rearrange sequences without changing code — overrides are stored in a `timeline-overrides.json` file at your project root.
 
 ### Editing Sequences
 
@@ -102,33 +169,32 @@ export const MyScene = () => (
 );
 ```
 
-### Editor vs Tree View
+### Tracks and Tree
 
 The timeline supports two view modes, toggled via buttons above the timeline:
 
-- **Editor** — the interactive drag-to-edit view with tracks and visual sequence blocks
+- **Tracks** — the interactive drag-to-edit view with tracks and visual sequence blocks
 - **Tree** — a hierarchical list view showing the composition's sequence structure
 
-## Agent Terminal
+## Terminal
 
-Studio includes a built-in browser terminal that launches an AI coding agent (Claude Code by default) directly in your project directory. This lets you interact with an AI agent while previewing your compositions side by side.
+For longer work with an agent than the Ask tab is made for, Studio includes a browser terminal that launches an AI coding agent (Claude Code by default) directly in your project directory. This lets you interact with an AI agent while previewing your compositions side by side.
 
-### Using the Agent Terminal
+### Using the Terminal
 
-1. Click the **panel toggle** button in the top bar (right side)
-2. Switch to the **Agent** tab
-3. Click **Launch Claude Code** to start a terminal session
-4. The terminal runs a real PTY on the server — full TUI support with colors, formatting, and interactive input
+1. Open **…** in the top bar and pick **Terminal**
+2. Click **Launch Claude Code** to start a terminal session
+3. The terminal runs a real PTY on the server — full TUI support with colors, formatting, and interactive input
 
 ### How It Works
 
 The terminal communicates over Vite's existing HMR WebSocket, so there's no additional server or port needed. The PTY process runs server-side and survives page refreshes — if you reload the page, the terminal reconnects to the running session (though previous output history is lost).
 
-The right panel is resizable by dragging its left edge. Both the panel width and the active tab (Queue or Agent) are persisted to localStorage.
+The right panel is resizable by dragging its left edge. Both the panel width and the active tab (Queue or Terminal) are persisted to localStorage.
 
 ### Requirements
 
-The agent terminal requires `node-pty` (included in `@rendiv/studio` dependencies). On first use, Studio automatically fixes file permissions if needed (pnpm may strip execute permissions from native binaries).
+The terminal requires `node-pty` (included in `@rendiv/studio` dependencies). On first use, Studio automatically fixes file permissions if needed (pnpm may strip execute permissions from native binaries).
 
 ## Multi-Project Workspace Mode
 
@@ -144,18 +210,18 @@ This opens a project picker UI in the browser. The `--workspace` flag takes the 
 
 ### Features
 
-- **Project grid** — see all detected projects at a glance
+- **Project list** — see all detected projects at a glance
 - **Create new projects** — scaffold a new project with dependencies directly from the browser
 - **Click to open** — select a project to launch its full Studio environment
-- **Back to projects** — click the "Projects" button in the TopBar to return to the picker
+- **Back to projects** — click the name of the project, top left, to return to the picker
 - **Single port** — everything runs on the same port, suitable for cloud hosting
 
 ### How It Works
 
 1. Studio scans subdirectories for `package.json` files with `@rendiv/core` in dependencies
-2. Clicking a project card restarts the Vite server for that project on the same port
+2. Clicking a project restarts the Vite server for that project on the same port
 3. The browser auto-reconnects via Vite's HMR mechanism (~1-2 seconds)
-4. The "Projects" back button in the TopBar returns to the workspace picker
+4. The name of the project, top left, returns to the workspace picker
 
 ### Project Detection
 
@@ -167,11 +233,15 @@ Studio can run in a Docker container for cloud-hosted or remote setups. See the 
 
 ## Keyboard Shortcuts
 
+In the Shots room (the Edit room lists its own under "…"):
+
 | Key | Action |
 |-----|--------|
-| `Space` | Play / Pause |
-| `←` | Previous frame |
-| `→` | Next frame |
-| `Home` | Jump to start |
+| `Space`, `K` | Play / Pause |
+| `←` `→` | One frame, with `Shift` ten |
+| `0`, `Home` | Jump to start |
 | `End` | Jump to end |
-| `L` | Toggle loop |
+| `J` `L` | Slower, faster |
+| `P` | Move things in the picture |
+| `⌘Z` `⇧⌘Z` | Undo, redo |
+| `⌘S` | Save the code |

@@ -1,0 +1,23 @@
+.workspace {
+  height: 100vh; overflow-y: auto; background: var(--studio-bg); color: var(--studio-ink); font: 13px/1.45 var(--studio-font);
+  scrollbar-width: thin; scrollbar-color: #444 transparent;
+
+  & header { position: sticky; top: 0; display: flex; align-items: center; height: 48px; padding: 0 12px; background: var(--studio-bg); border-bottom: 1px solid var(--studio-line); }
+  & header img { height: 22px; }
+  & main { max-width: 520px; margin: 0 auto; padding: 40px 12px; }
+  & .title { display: flex; align-items: center; justify-content: space-between; height: 40px; padding-left: 12px; }
+  & h1 { font-size: 15px; font-weight: 600; }
+
+  & button { border: 0; border-radius: 6px; padding: 6px 12px; background: none; color: var(--studio-dim); font: inherit; cursor: pointer; }
+  & button:hover:not(:disabled) { background: var(--studio-raised); color: var(--studio-ink); }
+  & button:disabled { opacity: 0.5; cursor: default; }
+  & :focus-visible { outline: 2px solid var(--studio-selected); outline-offset: 1px; }
+
+  & .project { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 12px; font-size: 14px; color: var(--studio-ink); text-align: left; }
+  & .project span { font-size: 13px; color: var(--studio-dim); white-space: nowrap; }
+
+  & form { display: flex; gap: 6px; padding: 4px 0 8px 12px; }
+  & input { flex: 1; min-width: 0; padding: 6px 10px; border: 0; border-radius: 6px; background: var(--studio-raised); color: var(--studio-ink); font: inherit; }
+  & .go, & .go:hover:not(:disabled) { background: #e8e8e8; color: #1f1f1f; font-weight: 550; }
+  & p { padding: 6px 12px; color: var(--studio-dim); }
+}

@@ -1,0 +1,26 @@
+.export-backdrop { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); }
+.export-dialog {
+  width: 420px; max-width: 92vw; max-height: 88vh; display: flex; flex-direction: column;
+  border-radius: 10px; background: var(--studio-bg); box-shadow: var(--studio-lift); color: var(--studio-ink);
+  font: 13px/1.45 var(--studio-font); font-variant-numeric: tabular-nums;
+
+  & .head { display: flex; align-items: baseline; gap: 12px; padding: 14px 20px 8px; }
+  & .head b { font-size: 15px; font-weight: 600; }
+  & .head span { color: var(--studio-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .rows { padding: 0 12px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #444 transparent; }
+  & label { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; padding: 0 0 0 8px; color: var(--studio-dim); white-space: nowrap; }
+  & small { margin-right: 6px; font-size: 12px; color: var(--studio-dim); }
+  & input:not([type='checkbox']), & select { padding: 4px 8px; border: 0; border-radius: 5px; background: none; color: var(--studio-ink); font: inherit; text-align: right; }
+  & select { appearance: none; text-align-last: right; cursor: pointer; }
+  & input[type='number'] { width: 64px; }
+  & input[type='checkbox'] { margin-right: 8px; accent-color: var(--studio-dim); }
+  & .file { flex: 1; min-width: 0; }
+  & input:not([type='checkbox']):hover, & input:not([type='checkbox']):focus, & select:hover { background: var(--studio-raised); }
+  & :focus-visible { outline: 2px solid var(--studio-selected); outline-offset: 1px; }
+
+  & button { padding: 6px 14px; border: 0; border-radius: 6px; background: none; color: var(--studio-dim); font: inherit; cursor: pointer; }
+  & button:hover { background: var(--studio-raised); color: var(--studio-ink); }
+  & .more { margin: 4px 0; padding: 6px 8px; }
+  & .foot { display: flex; justify-content: flex-end; gap: 6px; padding: 12px 20px 16px; }
+  & .go, & .go:hover { background: #e8e8e8; color: #1f1f1f; font-weight: 550; }
+}

@@ -35,6 +35,10 @@ export interface PlayerProps {
   style?: CSSProperties;
   controls?: boolean;
   loop?: boolean;
+  /** First frame of the part that plays. Seeking outside of it stays possible. Defaults to 0. */
+  inFrame?: number;
+  /** Last frame of the part that plays. Defaults to the last frame of the composition. */
+  outFrame?: number;
   autoPlay?: boolean;
   initiallyMuted?: boolean;
   inputProps?: Record<string, unknown>;
@@ -75,6 +79,8 @@ export const Player = forwardRef<PlayerRef, PlayerProps>((props, ref) => {
     compositionId = 'player',
     controls = false,
     loop = false,
+    inFrame = 0,
+    outFrame = durationInFrames - 1,
     autoPlay = false,
     playbackRate = 1,
     inputProps = {},
@@ -90,6 +96,8 @@ export const Player = forwardRef<PlayerRef, PlayerProps>((props, ref) => {
     fps,
     durationInFrames,
     loop,
+    inFrame,
+    outFrame,
     playbackRate,
     autoPlay,
   });

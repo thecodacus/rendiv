@@ -58,7 +58,7 @@ export async function startStudio(options: StudioOptions): Promise<StudioResult>
   const studioFaviconFile = `${STUDIO_DIR}/${FAVICON_FILE}`;
 
   const entryCode = generateStudioEntryCode(absoluteEntry, studioUiDir, entryPoint);
-  const globalsScript = generateStudioGlobals(entryPoint, workspaceDir);
+  const globalsScript = generateStudioGlobals(entryPoint, path.basename(cwd), workspaceDir);
   const htmlCode = generateStudioHtml(studioEntryFile, studioFaviconFile, globalsScript);
 
   fs.writeFileSync(path.join(studioDir, ENTRY_FILE), entryCode);

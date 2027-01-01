@@ -5,3 +5,8 @@ This product is licensed under the Apache License, Version 2.0.
 You may obtain a copy of the License at:
 
     http://www.apache.org/licenses/LICENSE-2.0
+
+@rendiv/core contains the font Inter (Bold), used for captions:
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+Licensed under the SIL Open Font License, Version 1.1.
+See packages/rendiv/INTER-LICENSE.txt
