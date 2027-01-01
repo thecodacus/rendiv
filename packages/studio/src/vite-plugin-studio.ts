@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFile, writeFile, unlink, readdir, stat as fsStat, mkdir, rename, rmdir } from 'node:fs/promises';
+import { readFile, writeFile, unlink, readdir, rm, stat as fsStat, mkdir, rename, rmdir } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { basename } from 'node:path';
 import { join, resolve, relative, normalize } from 'node:path';
@@ -161,13 +161,14 @@ function processQueue(): void {
 
   (async () => {
     updateJob({ status: 'bundling', progress: 0 });
+    let bundlePath: string | undefined;
 
     try {
       const { bundle } = await import('@rendiv/bundler');
       const { selectComposition, renderMedia, renderStill, closeBrowser } = await import('@rendiv/renderer');
 
       // Step 1: Bundle
-      const bundlePath = await bundle({
+      bundlePath = await bundle({
         entryPoint: nextJob.entryPoint,
         onProgress: (p: number) => {
           updateJob({ progress: p });
@@ -262,6 +263,8 @@ function processQueue(): void {
         // ignore cleanup errors
       }
     } finally {
+      // It holds a copy of the public folder
+      if (bundlePath) await rm(bundlePath, { recursive: true, force: true }).catch((err) => console.warn('[rendiv] Could not delete the bundle:', err));
       activeJobId = null;
       activeAbortController = null;
       processQueue();

@@ -35,4 +35,4 @@ The temp files must be in the project root (not `/tmp/`) because Vite resolves `
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `entryPoint` | `string` | required | Path to your `src/index.tsx` |
-| `outDir` | `string` | `'dist/bundle'` | Output directory |
+| `outDir` | `string` | a new folder in the temp folder | Output directory. It has a copy of the `public` folder, so delete it when you are done with it |

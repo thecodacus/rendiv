@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Command } from 'commander';
 import { bundle } from '@rendiv/bundler';
 import { getCompositions, closeBrowser } from '@rendiv/renderer';
@@ -7,8 +8,9 @@ export const compositionsCommand = new Command('compositions')
   .description('List all registered compositions')
   .argument('<entry>', 'Entry file (e.g. src/index.tsx)')
   .action(async (entry: string) => {
+    let bundlePath: string | undefined;
     try {
-      const bundlePath = await bundle({ entryPoint: entry });
+      bundlePath = await bundle({ entryPoint: entry });
       const compositions = await getCompositions(bundlePath);
 
       if (compositions.length === 0) {
@@ -30,5 +32,6 @@ export const compositionsCommand = new Command('compositions')
       process.exitCode = 1;
     } finally {
       await closeBrowser();
+      if (bundlePath) fs.rmSync(bundlePath, { recursive: true, force: true });
     }
   });

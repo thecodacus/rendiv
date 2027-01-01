@@ -7,6 +7,7 @@ import { generateRenderEntryCode } from './render-entry-code.js';
 
 export interface BundleOptions {
   entryPoint: string;
+  /** Default: a new folder in the system's temp folder. Delete it when you are done with it. */
   outDir?: string;
   publicDir?: string;
   onProgress?: (progress: number) => void;

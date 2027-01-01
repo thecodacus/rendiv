@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Command } from 'commander';
 import { bundle } from '@rendiv/bundler';
 import { renderMedia, selectComposition, closeBrowser } from '@rendiv/renderer';
@@ -82,9 +83,10 @@ export const renderCommand = new Command('render')
     const spinner = ora('Bundling project...').start();
     const profiling = options.profiling ?? false;
 
+    let bundlePath: string | undefined;
     try {
       // 1. Bundle
-      const bundlePath = await bundle({
+      bundlePath = await bundle({
         entryPoint: entry,
         onProgress: (p) => {
           if (p < 1) spinner.text = `Bundling... ${Math.round(p * 100)}%`;
@@ -150,5 +152,6 @@ export const renderCommand = new Command('render')
       process.exitCode = 1;
     } finally {
       await closeBrowser();
+      if (bundlePath) fs.rmSync(bundlePath, { recursive: true, force: true });
     }
   });
