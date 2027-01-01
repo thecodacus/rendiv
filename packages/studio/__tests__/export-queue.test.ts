@@ -57,6 +57,19 @@ async function exportVideo() {
 }
 
 describe('an export', () => {
+  it('shows how far the joining of the frames is', async () => {
+    let go = () => {};
+    renderMedia.mockImplementationOnce(async ({ onProgress }) => {
+      onProgress({ progress: 0.95, renderedFrames: 10, totalFrames: 10 });
+      await new Promise<void>((resolve) => { go = resolve; });
+      return {};
+    });
+    const finished = exportVideo();
+    await vi.waitFor(async () => expect((await queue()).jobs.at(-1)).toMatchObject({ status: 'encoding', progress: 0.95 }));
+    go();
+    await finished;
+  });
+
   it.each([
     [{ status: 'done' }, async () => ({})],
     [{ status: 'error', error: 'No sound' }, async () => { throw new Error('No sound'); }],

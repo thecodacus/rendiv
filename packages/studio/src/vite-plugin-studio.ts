@@ -235,7 +235,7 @@ function processQueue(): void {
                 estimatedRemainingMs,
               });
             } else if (progress < 1) {
-              updateJob({ status: 'encoding' });
+              updateJob({ status: 'encoding', progress });
             }
           },
           cancelSignal: abortController.signal,

@@ -79,7 +79,7 @@ function statusLabel(job: RenderJob): string {
       return label;
     }
     case 'encoding':
-      return 'Encoding...';
+      return `Encoding ${Math.round((job.progress - 0.9) * 1000)}%`;
     case 'done':
       if (isStill) return `Still \u00b7 frame ${job.frame ?? 0}`;
       return 'Done';
@@ -121,7 +121,7 @@ function overallProgress(job: RenderJob): number {
     case 'rendering':
       return 0.1 + job.progress * 0.8;
     case 'encoding':
-      return 0.9;
+      return job.progress;
     case 'done':
       return 1;
     default:

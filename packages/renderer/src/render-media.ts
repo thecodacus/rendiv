@@ -136,6 +136,13 @@ export async function renderMedia(options: RenderMediaOptions): Promise<RenderMe
       imageFormat,
       audioSources,
       assetsDir: serveUrl,
+      onProgress: (encodedFrames) => {
+        onProgress?.({
+          progress: 0.9 + (encodedFrames / totalFrames) * 0.1,
+          renderedFrames: totalFrames,
+          totalFrames,
+        });
+      },
     });
 
     onProgress?.({

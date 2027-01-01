@@ -135,7 +135,7 @@ export const renderCommand = new Command('render')
             }
             spinner.text = text;
           } else if (progress < 1) {
-            spinner.text = 'Encoding video with FFmpeg...';
+            spinner.text = `Encoding video with FFmpeg... ${Math.round((progress - 0.9) * 1000)}%`;
           }
         },
       });

@@ -34,7 +34,8 @@ export interface StitchOptions {
   videoEncoder?: string;
   /** Image format used for intermediate frames. Default: png */
   imageFormat?: 'png' | 'jpeg';
-  onProgress?: (progress: number) => void;
+  /** Called about twice a second with the number of frames that are in the video so far. */
+  onProgress?: (encodedFrames: number) => void;
   /** Audio sources collected from Audio/Video components */
   audioSources?: AudioSourceInfo[];
   /** Root directory where static files are served from (for resolving audio src URLs) */
@@ -55,6 +56,7 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
     imageFormat = 'png',
     audioSources = [],
     assetsDir,
+    onProgress,
   } = options;
 
   const ext = imageFormat === 'jpeg' ? 'jpeg' : 'png';
@@ -117,11 +119,14 @@ export async function stitchFramesToVideo(options: StitchOptions): Promise<void>
   // The sound goes on in silence for ever, so the video decides how long the output is
   args.push('-shortest');
 
-  args.push(outputPath);
-
+  args.push('-progress', 'pipe:1', outputPath);
 
   return new Promise((resolve, reject) => {
     const proc = spawn(ffmpegPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+
+    proc.stdout.on('data', (data: Buffer) => {
+      for (const [, frame] of data.toString().matchAll(/^frame=\s*(\d+)$/gm)) onProgress?.(Number(frame));
+    });
 
     let stderrData = '';
     proc.stderr.on('data', (data: Buffer) => {

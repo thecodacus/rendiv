@@ -44,6 +44,12 @@ async function stitch(audioSources: AudioSourceInfo[], firstFrame = 0) {
   return { frames, loud };
 }
 
+it('tells how many frames are in the video', async () => {
+  const seen: number[] = [];
+  await stitchFramesToVideo({ framesDir: join(dir, 'frames'), outputPath: join(dir, 'out.mp4'), fps: FPS, onProgress: (frames) => seen.push(frames) });
+  expect(seen.at(-1)).toBe(FRAMES);
+});
+
 describe('the sound of a video', () => {
   it('does not end the video when the last sound has ended', async () => {
     const { frames, loud } = await stitch([{ ...tone, startAtFrame: 10, durationInFrames: 20 }]);
